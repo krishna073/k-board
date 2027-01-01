@@ -38,6 +38,9 @@ public class KeyboardView extends View {
         default void onEditAction(String action) {}
         /** Writing Tools (v3.0, English layout only). */
         default void onWritingTools() {}
+        /** Any key pressed (v3.4): stops an active voice session
+         *  before the key itself is handled. */
+        default void onAnyKey() {}
     }
 
     static final int A_CHAR = 0, A_SHIFT = 1, A_DEL = 2, A_SPACE = 3, A_ENTER = 4,
@@ -304,9 +307,12 @@ public class KeyboardView extends View {
                 for (Key k : row) total += k.weight;
                 float x = r < 3 ? margin + stripW + dp(4) : margin;
                 float avail = w - x - margin;
+                // v3.4: number-pad gaps follow the normalised
+                // spacing band only, never squash the keys.
+                float nHIn = dp(1.5f * clamp(sizeSpacing, 60, 100) / 100f);
                 for (Key k : row) {
                     float kw = avail * k.weight / total;
-                    k.rect.set(x + dp(1.5f), y + dp(2.5f), x + kw - dp(1.5f), y + rowH() - dp(2.5f));
+                    k.rect.set(x + nHIn, y + dp(2.5f), x + kw - nHIn, y + rowH() - dp(2.5f));
                     x += kw;
                 }
                 y += rowH();
@@ -317,13 +323,28 @@ public class KeyboardView extends View {
         // cells with clear space between rows; Bengali letters keep
         // the approved tight demo spacing.
         boolean spacious = !(mode == MODE_BN && symPage == 0);
-        float hIn = dp((spacious ? 2f : 1.5f) * sizeSpacing / 100f);
-        // Bengali symbols keep the 330dp board (no jump from the
-        // letter rows) but take a deep vertical inset so their
-        // keys are near-square too instead of tall boxes.
-        float vIn = Math.min(dp((!spacious ? 1.5f
-                : (mode == MODE_BN ? 12f : 6f)) * sizeSpacing / 100f),
-                rowH() / 2 - dp(2));
+        // Symbols/number pages (v3.4): the size sliders are tuned
+        // for the letter rows. Applied raw here, a maxed spacing
+        // slider doubled the deep vertical inset and squashed the
+        // fewer-row symbols keys into flat ovals. Keep these pages
+        // at their approved proportions at any slider setting:
+        // spacing is normalised to a sane band, and the vertical
+        // inset only follows the height slider, so the drawn key
+        // height stays the default 46.5dp (Bengali) / 48dp
+        // (English/Avro) scaled by height alone.
+        int effSpacing = symPage > 0
+                ? clamp(sizeSpacing, 60, 100) : sizeSpacing;
+        float hIn = dp((spacious ? 2f : 1.5f) * effSpacing / 100f);
+        float vIn;
+        if (symPage > 0) {
+            float keyH = dp(Math.max(38f,
+                    (mode == MODE_BN ? 46.5f : 48f)
+                            * sizeHeight / 100f));
+            vIn = Math.max(dp(2), (rowH() - keyH) / 2);
+        } else {
+            vIn = Math.min(dp((!spacious ? 1.5f : 6f)
+                    * sizeSpacing / 100f), rowH() / 2 - dp(2));
+        }
         for (List<Key> row : rows) {
             float total = 0;
             for (Key k : row) total += effWeight(k);
@@ -838,9 +859,15 @@ public class KeyboardView extends View {
                             : special ? specialColor : keyColor);
                     // Demo: ?১২৩/ABC and enter are round pills,
                     // other keys have lightly rounded corners.
+                    // v3.4: corner slider is capped on the
+                    // symbols/number pages so a maxed slider does
+                    // not turn those keys into pills/ovals; letter
+                    // rows keep the full slider range.
                     float radius = (k.action == A_SYM || k.action == A_ENTER)
                             ? Math.min(k.rect.width(), k.rect.height()) / 2
-                            : dp(7f * sizeCorner / 100f);
+                            : dp(7f * (symPage > 0
+                                    ? Math.min(sizeCorner, 140)
+                                    : sizeCorner) / 100f);
                     canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
                     if (keyBorders && k != pressed && !active) {
                         keyPaint.setStyle(Paint.Style.STROKE);
@@ -1083,6 +1110,7 @@ public class KeyboardView extends View {
     /** Long-press alternate chosen. */
     private void handleAlt(String alt) {
         if (listener == null) return;
+        listener.onAnyKey();
         if (mode == MODE_EN && Core.isEditAction(alt)) {
             listener.onEditAction(alt);
             if (shifted && !capsLock) { shifted = false; rebuild(); }
@@ -1117,6 +1145,7 @@ public class KeyboardView extends View {
 
     private void handleTap(Key k) {
         if (listener == null) return;
+        listener.onAnyKey();
         switch (k.action) {
             case A_CHAR:
                 if (mode == MODE_BN && symPage == 0 && k.output.equals("্")) {

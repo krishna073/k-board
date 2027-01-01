@@ -467,39 +467,62 @@ public final class Core {
         return mode == 2 ? "en-US" : "bn-BD";
     }
 
-    /** Voice session state (v3.0): after speech stops the mic
-     *  stays active about 3 seconds waiting for more; speaking
-     *  again continues, 3s of silence ends the session. The
-     *  recognizer itself ends after each phrase, so the service
-     *  restarts it while this session says RESTART. Pure logic,
-     *  unit-tested with fake timestamps. */
+    /** Voice session state (v3.4, Krishna's rule): one mic tap
+     *  opens a window of at most 7 seconds. Inside the window
+     *  the mic stays on — if the recognizer ends a phrase or
+     *  times out, the service restarts it and keeps listening,
+     *  and partial results type live as composing text. The
+     *  session ends when the 7 seconds run out, when any other
+     *  key is pressed, when the mic is tapped again, or when
+     *  the keyboard closes. Pure logic, unit-tested with fake
+     *  timestamps. */
     public static final class VoiceSession {
-        public static final long SILENCE_MS = 3000;
+        public static final long WINDOW_MS = 7000;
         public static final int RESTART = 1, STOP = 0;
         private boolean active;
-        private long lastSpeechAt;
-        private int emptyRounds;
+        private long startedAt;
+        private int rounds;
         public void start(long now) {
-            active = true; lastSpeechAt = now; emptyRounds = 0;
+            active = true; startedAt = now; rounds = 0;
         }
         public boolean isActive() { return active; }
         public void stop() { active = false; }
-        /** A phrase was heard: keep listening for the next one. */
+        /** Any other key/letter pressed: mic off at once. */
+        public int onKeyPress() {
+            active = false;
+            return STOP;
+        }
+        /** Milliseconds left in the 7-second window (0 = over). */
+        public long remainingMs(long now) {
+            if (!active) return 0;
+            return Math.max(0, startedAt + WINDOW_MS - now);
+        }
+        public boolean expired(long now) {
+            return !active || now - startedAt >= WINDOW_MS;
+        }
+        /** Partial words are showing live; they never extend
+         *  the window, and after it they are ignored. */
+        public boolean onPartial(long now) {
+            return active && !expired(now);
+        }
+        /** A phrase finished: keep listening inside the window. */
         public int onResult(boolean hasText, long now) {
             if (!active) return STOP;
-            if (hasText) { lastSpeechAt = now; emptyRounds = 0; }
             return decide(now);
         }
         /** Recognizer error: 6 = speech timeout, 7 = no match —
-         *  both just mean silence, so wait out the 3 seconds.
-         *  Anything else (network, audio, permission) stops. */
+         *  both just mean it stopped early, so restart inside
+         *  the window. Anything else (network, audio,
+         *  permission) stops the session. */
         public int onError(int error, long now) {
             if (!active) return STOP;
             if (error != 6 && error != 7) { active = false; return STOP; }
             return decide(now);
         }
         private int decide(long now) {
-            if (now - lastSpeechAt >= SILENCE_MS || ++emptyRounds > 6) {
+            // Round cap only guards a recognizer error-loop;
+            // 7s with a restart delay cannot reach it normally.
+            if (expired(now) || ++rounds > 24) {
                 active = false;
                 return STOP;
             }

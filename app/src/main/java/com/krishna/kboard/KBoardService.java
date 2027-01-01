@@ -331,6 +331,11 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         captureCurrentClip();
     }
 
+    @Override public void onWindowHidden() {
+        if (voiceSession.isActive()) stopVoice();
+        super.onWindowHidden();
+    }
+
     @Override public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
         captureCurrentClip();
@@ -627,6 +632,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onSuggestion(String word) {
+        stopVoiceForKey();
         if (gifMode) return;
         InputConnection c = ic();
         if (c == null) return;
@@ -931,6 +937,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onEmoji() {
+        stopVoiceForKey();
         if (panelContent == null) return;
         panelContent.removeAllViews();
         panelContent.setBackgroundColor(theme().bg);
@@ -1396,6 +1403,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onClipboard() {
+        stopVoiceForKey();
         pruneClips();
         if (panelContent == null) return;
         captureCurrentClip();
@@ -1530,6 +1538,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private boolean writingSelection;
 
     @Override public void onWritingTools() {
+        stopVoiceForKey();
         if (panelContent == null || mode != KeyboardView.MODE_EN) return;
         InputConnection c = ic();
         String selected = null, before = "", after = "";
@@ -1663,6 +1672,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private android.speech.SpeechRecognizer recognizer;
 
     @Override public void onMenu() {
+        stopVoiceForKey();
         if (panelContent == null) return;
         Core.Theme t = theme();
         panelContent.removeAllViews();
@@ -1728,6 +1738,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onSettings() {
+        stopVoiceForKey();
         try {
             android.content.Intent i = new android.content.Intent(this, MainActivity.class);
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -1739,11 +1750,28 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
     }
 
-    // Continuous-ish voice (v3.0): mic stays active ~3 seconds
-    // after speech stops, waiting for more (Krishna's setting).
+    // Voice (v3.4, Krishna's rule): one mic tap opens a window
+    // of at most 7 seconds. Inside it the mic stays on, the
+    // recognizer restarts itself if it stops early, and partial
+    // words type live. Any other key, a second mic tap, the
+    // 7 seconds running out, or the keyboard closing ends it.
     private final Core.VoiceSession voiceSession = new Core.VoiceSession();
     private final android.os.Handler voiceHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Any other key/button pressed while listening: mic off,
+     *  keeping whatever partial words already typed live. */
+    @Override public void onAnyKey() { stopVoiceForKey(); }
+    private void stopVoiceForKey() {
+        if (!voiceSession.isActive()) return;
+        voiceSession.onKeyPress();
+        voiceHandler.removeCallbacksAndMessages(null);
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) {}
+        }
+        InputConnection c = ic();
+        if (c != null) c.finishComposingText();
+    }
 
     private void stopVoice() {
         voiceSession.stop();
@@ -1764,13 +1792,18 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,
                 Core.voiceLanguage(mode));
         i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-        // Wait ~3s of silence before the recognizer gives up.
+        // Keep listening through the 7-second window instead of
+        // giving up after a short silence; partial results above
+        // type live while Krishna speaks.
         i.putExtra(android.speech.RecognizerIntent
-                .EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+                .EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                Core.VoiceSession.WINDOW_MS);
         i.putExtra(android.speech.RecognizerIntent
-                .EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+                .EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                Core.VoiceSession.WINDOW_MS);
         i.putExtra(android.speech.RecognizerIntent
-                .EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 5000L);
+                .EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS,
+                Core.VoiceSession.WINDOW_MS);
         try { recognizer.startListening(i); }
         catch (Exception e) {
             voiceSession.stop();
@@ -1780,7 +1813,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     private void voiceRoundDone(int decision) {
         if (decision == Core.VoiceSession.RESTART) {
-            voiceHandler.postDelayed(this::startListeningOnce, 350);
+            voiceHandler.postDelayed(this::startListeningOnce, 250);
         } else {
             stopVoice();
         }
@@ -1840,7 +1873,12 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 public void onPartialResults(android.os.Bundle p) {
                     java.util.ArrayList<String> list = p.getStringArrayList(
                             android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (list != null && !list.isEmpty()) {
+                    // Live typing: partial words appear at once
+                    // as composing text and update as he speaks;
+                    // the final result replaces them in onResults.
+                    if (list != null && !list.isEmpty()
+                            && voiceSession.onPartial(
+                                    System.currentTimeMillis())) {
                         InputConnection c = ic();
                         if (c != null) c.setComposingText(list.get(0), 1);
                     }
@@ -1848,6 +1886,11 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 public void onEvent(int t, android.os.Bundle p) {}
             });
             voiceSession.start(System.currentTimeMillis());
+            // Hard stop when the 7-second window runs out, even
+            // if the recognizer is still mid-phrase; partial
+            // words already typed live are kept.
+            voiceHandler.postDelayed(this::stopVoice,
+                    Core.VoiceSession.WINDOW_MS);
             toast("Speak\u2026 listening \uD83C\uDFA4");
             startListeningOnce();
         } catch (Exception e) {
@@ -1869,6 +1912,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     // tapping the search box raises the English keyboard and key
     // presses route into the query (onChar/onDelete/onSpace/onEnter).
     @Override public void onGif() {
+        stopVoiceForKey();
         if (panelContent == null || keyboard == null) return;
         commitAvro();
         if (!gifMode) {

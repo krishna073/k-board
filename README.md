@@ -124,6 +124,10 @@ no trackers.
   keyboard height, key spacing, letter size, spacebar width and
   key corner roundness, each a percent slider (100 = default)
   with a Reset size button. Changes apply live and are saved.
+  The symbols and number-pad pages keep their approved key
+  proportions at any slider setting (v3.4): a maxed spacing or
+  corner slider no longer squashes those fewer-row keys into
+  flat ovals, while the letter rows follow the sliders fully.
 - **Live preview (v3.1, refined v3.2):** a preview keyboard
   pinned below the settings list while the Keyboard size
   section is on screen, so dragging the size sliders changes
@@ -146,10 +150,14 @@ no trackers.
   spaces — with a before/after preview and Apply. Nothing
   leaves the phone. The sparkle button does not appear in the
   Bengali/Avro toolbar.
-- **Voice typing (v3.0):** after speech stops the mic stays
-  active about 3 seconds waiting for more; speak again to
-  continue, stay silent to finish, or tap 🎤 to stop. Partial
-  results show while you speak.
+- **Voice typing (v3.0, refined v3.4):** one mic tap opens a
+  window of at most 7 seconds. Inside it the mic stays on —
+  if the recognizer stops early it restarts and keeps
+  listening — and partial words type live as you speak, with
+  the final result replacing them. Pressing any other key,
+  tapping 🎤 again, closing the keyboard, or the 7 seconds
+  running out ends the session, keeping the words already
+  typed.
 - **Clean strip (v3.0):** with nothing typed yet, no suggestions
   appear — the toolbar stays clear like Gboard. Suggestions
   start once you type; next-word prediction follows a space.

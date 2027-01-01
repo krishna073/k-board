@@ -268,23 +268,38 @@ public class TestMain {
         ok("greeting evening 20", Core.greetingForHour(20).equals("Good evening"));
         ok("greeting night 21", Core.greetingForHour(21).equals("Good night"));
         ok("greeting night 0", Core.greetingForHour(0).equals("Good night"));
-        // Voice session: mic waits ~3s after speech, then stops.
+        // Voice session (v3.4): one tap = at most 7 seconds on.
+        // Inside the window the recognizer restarts if it stops
+        // early and partials type live; any other key, a second
+        // mic tap, or the window running out ends it.
         Core.VoiceSession vs = new Core.VoiceSession();
         vs.start(1000);
-        ok("voice result restarts",
+        ok("voice window 7s", Core.VoiceSession.WINDOW_MS == 7000
+                && vs.remainingMs(1000) == 7000
+                && vs.remainingMs(7999) == 1
+                && vs.remainingMs(8000) == 0);
+        ok("voice result restarts in window",
                 vs.onResult(true, 2000) == Core.VoiceSession.RESTART);
-        ok("voice silence 2.9s restarts",
-                vs.onError(7, 4900) == Core.VoiceSession.RESTART);
-        ok("voice silence 3s stops",
-                vs.onError(6, 5000) == Core.VoiceSession.STOP);
-        ok("voice inactive after stop", !vs.isActive());
+        ok("voice partial live in window", vs.onPartial(3000));
+        ok("voice timeout restarts in window",
+                vs.onError(7, 6000) == Core.VoiceSession.RESTART);
+        ok("voice silence past 3s still on",
+                vs.onError(6, 7900) == Core.VoiceSession.RESTART);
+        ok("voice window end stops",
+                vs.onResult(true, 8000) == Core.VoiceSession.STOP);
+        ok("voice inactive after window", !vs.isActive()
+                && !vs.onPartial(8100));
         vs.start(10000);
-        ok("voice network error stops",
-                vs.onError(2, 10500) == Core.VoiceSession.STOP);
+        ok("voice key press stops",
+                vs.onKeyPress() == Core.VoiceSession.STOP
+                && !vs.isActive());
         vs.start(20000);
+        ok("voice network error stops",
+                vs.onError(2, 20500) == Core.VoiceSession.STOP);
+        vs.start(30000);
         vs.stop();
         ok("voice manual stop",
-                vs.onResult(true, 20100) == Core.VoiceSession.STOP);
+                vs.onResult(true, 30100) == Core.VoiceSession.STOP);
         // Clipboard retention: recent expires, pinned never does.
         Core.ClipboardStore ret = new Core.ClipboardStore();
         long hour = 3600000L;

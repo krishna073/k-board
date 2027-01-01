@@ -1639,6 +1639,67 @@ public class RenderTest {
         prefs.edit().remove("kb_height").remove("kb_letter").apply();
     }
 
+    /** v3.4: symbols/number-pad keys keep their approved
+     *  proportions at extreme size-slider settings. Krishna's
+     *  maxed spacing slider used to double the deep vertical
+     *  inset on the fewer-row symbols page and squash its keys
+     *  into flat ovals, while the letter rows looked right. */
+    @Test public void symbolsKeysKeepShapeAtExtremeSliders()
+            throws Exception {
+        KeyboardView kv = new KeyboardView(
+                RuntimeEnvironment.getApplication());
+        kv.setTheme(Core.THEMES[1]);
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        int[] modes = {KeyboardView.MODE_BN, KeyboardView.MODE_EN,
+                KeyboardView.MODE_AVRO};
+        String[] names = {"Bengali", "English", "Avro"};
+        for (int i = 0; i < modes.length; i++) {
+            kv.setMode(modes[i]);
+            // Krishna's near-maxed sliders, then the opposite end.
+            int[][] extremes = {{130, 200, 140, 160, 200},
+                    {100, 200, 100, 100, 200},
+                    {70, 0, 70, 60, 0}};
+            for (int[] p : extremes) {
+                kv.setSizePrefs(p[0], p[1], p[2], p[3], p[4]);
+                kv.debugShowSymbols(1);
+                kv.measure(View.MeasureSpec.makeMeasureSpec(
+                                w, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(
+                                0, View.MeasureSpec.UNSPECIFIED));
+                kv.layout(0, 0, w, kv.getMeasuredHeight());
+                float[] ks = kv.debugKeySizeDp(0);
+                float ratio = ks[0] / ks[1];
+                assertTrue(names[i] + " symbols key not flat at "
+                        + java.util.Arrays.toString(p) + ": "
+                        + ks[0] + "x" + ks[1] + "dp ratio " + ratio,
+                        ratio > 0.55f && ratio < 1.15f && ks[1] > 30f);
+                // Number pad digit keys stay tall enough too.
+                kv.debugShowSymbols(2);
+                kv.measure(View.MeasureSpec.makeMeasureSpec(
+                                w, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(
+                                0, View.MeasureSpec.UNSPECIFIED));
+                kv.layout(0, 0, w, kv.getMeasuredHeight());
+                float[] np = kv.debugKeySizeDp(0);
+                assertTrue(names[i] + " numpad key height at "
+                        + java.util.Arrays.toString(p) + ": "
+                        + np[0] + "x" + np[1] + "dp", np[1] > 35f);
+            }
+        }
+        // Renders at Krishna's slider settings for eyeball check:
+        // Bengali letters beside Bengali symbols.
+        kv.setMode(KeyboardView.MODE_BN);
+        kv.setSizePrefs(130, 200, 140, 160, 200);
+        kv.setSuggestions(new ArrayList<String>());
+        renderView(kv, 412, "kboard-letters-maxsliders.png");
+        kv.debugShowSymbols(1);
+        renderView(kv, 412, "kboard-symbols-maxsliders.png");
+        kv.debugShowSymbols(2);
+        renderView(kv, 412, "kboard-numpad-maxsliders.png");
+        kv.setSizePrefs(100, 100, 100, 100, 100);
+    }
+
     /** v3.0 Writing Tools: English only (sparkle hidden in
      *  Bengali/Avro), empty state, preview + Apply replaces text. */
     @Test public void writingToolsPanel() throws Exception {
