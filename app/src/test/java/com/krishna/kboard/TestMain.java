@@ -473,6 +473,57 @@ public class TestMain {
         cs.add(longText.toString());
         ok("clip long copy kept", cs.items().get(0).length() == 5000);
 
+        // v2.7 clipboard pin: pinned clips stay apart from recent,
+        // survive clearing recent, and roundtrip through serialize.
+        Core.ClipboardStore pin = new Core.ClipboardStore();
+        pin.add("এক"); pin.add("দুই"); pin.add("তিন");
+        pin.pin("এক");
+        eq("pin moves to pinned", "এক", pin.pinnedItems().get(0));
+        ok("pin leaves recent", !pin.items().contains("এক"));
+        ok("isPinned", pin.isPinned("এক") && !pin.isPinned("দুই"));
+        pin.add("চার");
+        pin.add("এক"); // copying a pinned clip again: no duplicate
+        ok("pinned copy no dup", pin.pinnedItems().size() == 1
+                && !pin.items().contains("এক"));
+        pin.clear();
+        ok("clear keeps pinned", pin.items().isEmpty()
+                && pin.pinnedItems().size() == 1);
+        pin.add("পাঁচ");
+        Core.ClipboardStore pin2 =
+                new Core.ClipboardStore(pin.serialize());
+        eq("pin roundtrip pinned", pin.pinnedItems().toString(),
+                pin2.pinnedItems().toString());
+        eq("pin roundtrip recent", pin.items().toString(),
+                pin2.items().toString());
+        pin.unpin("এক");
+        ok("unpin back to recent", pin.pinnedItems().isEmpty()
+                && "এক".equals(pin.items().get(0)));
+        pin.pin("এক");
+        pin.remove("এক");
+        ok("delete pinned", pin.pinnedItems().isEmpty()
+                && !pin.items().contains("এক"));
+        // Old saves (no pinned section) still load as recent.
+        Core.ClipboardStore oldSave =
+                new Core.ClipboardStore("আগের\u0001কপি");
+        ok("old clip save loads", oldSave.items().size() == 2
+                && oldSave.pinnedItems().isEmpty());
+
+        // v2.7 theme pack
+        ok("theme count 4", Core.THEMES.length == 4);
+        eq("theme gold name", "Midnight Gold",
+                Core.themeById("midnight_gold", true).name);
+        eq("theme teal name", "Dark Glass Teal",
+                Core.themeById("dark_glass_teal", true).name);
+        eq("theme fallback dark", "Classic Dark",
+                Core.themeById(null, true).name);
+        eq("theme fallback light", "Light",
+                Core.themeById("unknown", false).name);
+        eq("theme next cycles", "Dark Glass Teal",
+                Core.nextTheme("midnight_gold", true).name);
+        ok("gold accent differs from teal",
+                Core.THEMES[0].accent != Core.THEMES[1].accent
+                && Core.THEMES[0].bg != Core.THEMES[1].bg);
+
         // Symbols pages (v1.8, Gboard layout)
         eq("sym1 row2 en", "@ # $ _ & - + ( ) /",
                 String.join(" ", Core.SYM1_ROW2_EN));

@@ -920,15 +920,82 @@ public final class Core {
         if (old == null || cost < old) map.put(variant, cost);
     }
 
+    // ---------- Themes (v2.7 theme pack) ----------
+    /** One keyboard colour theme. Every surface (keys, toolbar,
+     *  suggestion strip, panels, clipboard cards) reads its colours
+     *  from here, so switching theme recolours the whole keyboard. */
+    public static final class Theme {
+        public final String id, name;
+        public final int bg, key, special, text, dim, sub, accent,
+                accentSoft, card, cardStroke, pressed, border;
+        public final boolean dark;
+        Theme(String id, String name, boolean dark, int bg, int key,
+              int special, int text, int dim, int sub, int accent,
+              int accentSoft, int card, int cardStroke, int pressed,
+              int border) {
+            this.id = id; this.name = name; this.dark = dark;
+            this.bg = bg; this.key = key; this.special = special;
+            this.text = text; this.dim = dim; this.sub = sub;
+            this.accent = accent; this.accentSoft = accentSoft;
+            this.card = card; this.cardStroke = cardStroke;
+            this.pressed = pressed; this.border = border;
+        }
+    }
+    public static final Theme[] THEMES = {
+        new Theme("midnight_gold", "Midnight Gold", true,
+                0xFF0A0906, 0xFF1C1A15, 0xFF262219, 0xFFF5EFE3,
+                0xFFA89B7D, 0xFF8A7F63, 0xFFD4AF37, 0xFF2A2413,
+                0xFF171410, 0xFF4A3F22, 0xFF3A3220, 0xFF3D3520),
+        new Theme("dark_glass_teal", "Dark Glass Teal", true,
+                0xFF0C1A20, 0xFF1E2E35, 0xFF263A42, 0xFFE8F4F4,
+                0xFF8FB3B8, 0xFF7A9BA1, 0xFF2DD4BF, 0xFF123B38,
+                0xFF1A2A31, 0xFF2A4A52, 0xFF2E454F, 0xFF2A444D),
+        new Theme("classic_dark", "Classic Dark", true,
+                0xFF1E1E1E, 0xFF393939, 0xFF404040, 0xFFF5F5F5,
+                0xFFA3A3A3, 0xFF9A9A9A, 0xFFE5252A, 0xFF404040,
+                0xFF262626, 0xFF4A4A4A, 0xFF4D4D4D, 0xFF4A4A4A),
+        new Theme("light", "Light", false,
+                0xFFF2F2F2, 0xFFFFFFFF, 0xFFDDDDDD, 0xFF111111,
+                0xFF8A8A8A, 0xFF777777, 0xFF0E7C86, 0xFFE0F2F3,
+                0xFFFFFFFF, 0xFFDDDDDD, 0xFFCCCCCC, 0xFFCCCCCC),
+    };
+    /** Theme by stored id; unknown/absent falls back to the old
+     *  dark/light preference so existing users keep their look. */
+    public static Theme themeById(String id, boolean darkFallback) {
+        if (id != null)
+            for (Theme t : THEMES) if (t.id.equals(id)) return t;
+        return darkFallback ? THEMES[2] : THEMES[3];
+    }
+    public static Theme nextTheme(String id, boolean darkFallback) {
+        Theme cur = themeById(id, darkFallback);
+        for (int i = 0; i < THEMES.length; i++)
+            if (THEMES[i] == cur) return THEMES[(i + 1) % THEMES.length];
+        return THEMES[0];
+    }
+
     // ---------- Clipboard store (pure logic) ----------
+    /** Recent clips + pinned clips (v2.7). Pinned clips survive new
+     *  copies and clearing recent history, like Gboard. Serialized
+     *  as pinned \u0001-joined, then \u0002, then recent \u0001-joined;
+     *  old saves without \u0002 load as recent only. */
     public static final class ClipboardStore {
         public static final int MAX = 20;
+        public static final int MAX_PINNED = 20;
         private final List<String> items = new ArrayList<>();
+        private final List<String> pinned = new ArrayList<>();
         public ClipboardStore() {}
         public ClipboardStore(String serialized) {
-            if (serialized != null && !serialized.isEmpty())
+            if (serialized == null || serialized.isEmpty()) return;
+            String[] parts = serialized.split("\u0002", -1);
+            if (parts.length >= 2) {
+                for (String s : parts[0].split("\u0001", -1))
+                    if (!s.isEmpty()) pinned.add(s);
+                for (String s : parts[1].split("\u0001", -1))
+                    if (!s.isEmpty()) items.add(s);
+            } else {
                 for (String s : serialized.split("\u0001", -1))
                     if (!s.isEmpty()) items.add(s);
+            }
         }
         public void add(String text) {
             if (text == null) return;
@@ -938,20 +1005,53 @@ public final class Core {
             if (text.trim().isEmpty()) return;
             String t = text;
             if (t.length() > 20000) t = t.substring(0, 20000);
+            if (pinned.contains(t)) return; // already pinned; stays put
             items.remove(t);
             items.add(0, t);
             while (items.size() > MAX) items.remove(items.size() - 1);
         }
         public List<String> items() { return new ArrayList<>(items); }
-        public void remove(String text) { items.remove(text); }
+        public List<String> pinnedItems() { return new ArrayList<>(pinned); }
+        public boolean isPinned(String text) { return pinned.contains(text); }
+        public void pin(String text) {
+            if (text == null || text.trim().isEmpty()) return;
+            items.remove(text);
+            pinned.remove(text);
+            pinned.add(0, text);
+            while (pinned.size() > MAX_PINNED)
+                pinned.remove(pinned.size() - 1);
+        }
+        public void unpin(String text) {
+            if (pinned.remove(text)) {
+                items.remove(text);
+                items.add(0, text);
+                while (items.size() > MAX) items.remove(items.size() - 1);
+            }
+        }
+        public void remove(String text) {
+            items.remove(text);
+            pinned.remove(text);
+        }
+        /** Clear recent history; pinned clips stay (Gboard behaviour). */
         public void clear() { items.clear(); }
+        public void clearAll() { items.clear(); pinned.clear(); }
         public String serialize() {
             StringBuilder sb = new StringBuilder();
-            for (String s : items) {
+            for (String s : pinned) {
                 if (sb.length() > 0) sb.append('\u0001');
-                sb.append(s.replace("\u0001", " "));
+                sb.append(clean(s));
+            }
+            sb.append('\u0002');
+            boolean first = true;
+            for (String s : items) {
+                if (!first) sb.append('\u0001');
+                first = false;
+                sb.append(clean(s));
             }
             return sb.toString();
+        }
+        private static String clean(String s) {
+            return s.replace("\u0001", " ").replace("\u0002", " ");
         }
     }
 }

@@ -1,7 +1,7 @@
 # K Board ⌨️
 
 Krishna's own Bengali keyboard for Android: Gboard-style Bengali layout, Avro
-phonetic, and English. Dark Gboard-style theme, small (~500 KB with dictionaries), no ads,
+phonetic, and English. Theme pack, small (~500 KB with dictionaries), no ads,
 no trackers.
 
 ![K Board Bengali layout](screenshot.png)
@@ -57,6 +57,22 @@ no trackers.
   whenever you return to the app. Settings live below it on the same
   screen. **All app UI text is English** (settings, panels, menu,
   toasts, GIF search); only the keyboard letters are Bengali.
+- **Theme pack + premium clipboard (v2.7):** four themes in
+  Settings (and the menu cycles them): **Midnight Gold** (deep
+  black, gold accent), **Dark Glass Teal** (dark blue-grey, teal
+  accent), Classic Dark and Light. Switching theme recolours the
+  whole keyboard — keys, toolbar, suggestion strip and every
+  panel — with key borders on or off. The clipboard panel is now
+  a two-column card grid with **Recent** and **Pinned** sections:
+  tap a card to paste, long-press for Pin/Delete, the pencil
+  toggles delete marks, and pinned clips survive clearing recent
+  history. A small "Paste latest copy" pill stays on top.
+- **Privacy settings (v2.7):** Settings → Privacy has a
+  **Learn from typing** toggle (off stops new learning; words
+  already learned stay until deleted) and **Delete learned words
+  and data**, which wipes learned words, learned word pairs and
+  clipboard history — pinned clips are kept. K Board never sends
+  your typing anywhere.
 - **Clipboard paste fixed (v2.3):** copies are captured whenever the
   keyboard starts or shows (Android does not deliver clipboard changes
   to a hidden keyboard), tapping a history item pastes it at the

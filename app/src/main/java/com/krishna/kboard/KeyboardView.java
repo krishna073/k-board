@@ -61,6 +61,7 @@ public class KeyboardView extends View {
     private boolean shifted = false, capsLock = false;
     private final Core.BnKarState karState = new Core.BnKarState();
     private boolean dark = true;
+    private Core.Theme theme = Core.THEMES[2]; // Classic Dark
     // Gboard "Key borders" (v2.0): ON = rounded box per key with gaps;
     // OFF = flat letters on the background (bottom-row pills stay,
     // like Gboard). Default ON so Krishna sees it after updating.
@@ -101,7 +102,19 @@ public class KeyboardView extends View {
 
     public void setListener(Listener l) { listener = l; }
     public int getMode() { return mode; }
-    public void setDark(boolean d) { dark = d; invalidate(); }
+    public void setDark(boolean d) {
+        dark = d;
+        theme = Core.themeById(null, d);
+        invalidate();
+    }
+    /** v2.7 theme pack: recolours keys, toolbar, strip and popups. */
+    public void setTheme(Core.Theme t) {
+        if (t == null) return;
+        theme = t;
+        dark = t.dark;
+        invalidate();
+    }
+    public Core.Theme getTheme() { return theme; }
     public void setKeyBorders(boolean b) { keyBorders = b; invalidate(); }
     public boolean isKeyBorders() { return keyBorders; }
     public void setSensitivity(int level) { sensitivity = Core.clampSensitivity(level); }
@@ -534,13 +547,13 @@ public class KeyboardView extends View {
                     canvas.restore();
                 }
                 canvas.drawCircle(cx, cy, 9.5f * u, p);
-                p.setColor(dark ? 0xFF1E1E1E : 0xFFF2F2F2);
+                p.setColor(theme.bg);
                 canvas.drawCircle(cx, cy, 4.2f * u, p);
                 break;
             }
             default: // mic in grey circle
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(dark ? 0xFF404040 : 0xFFDDDDDD);
+                p.setColor(theme.special);
                 canvas.drawCircle(cx, cy, 16 * u, p);
                 p.setColor(color);
                 canvas.drawRoundRect(new RectF(cx - 3.5f * u, cy - 10 * u, cx + 3.5f * u, cy + 3 * u),
@@ -596,13 +609,13 @@ public class KeyboardView extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        // v2.2 approved-demo palette (sampled from the demo image).
-        int bgColor = dark ? 0xFF1E1E1E : 0xFFF2F2F2;
-        int keyColor = dark ? 0xFF393939 : 0xFFFFFFFF;
-        int specialColor = dark ? 0xFF404040 : 0xFFDDDDDD;
-        int textColor = dark ? 0xFFF5F5F5 : 0xFF111111;
-        int dimColor = dark ? 0xFFA3A3A3 : 0xFF8A8A8A;
-        int subColor = dark ? 0xFF9A9A9A : 0xFF777777;
+        // v2.7 theme pack palette (Classic Dark = v2.2 demo colours).
+        int bgColor = theme.bg;
+        int keyColor = theme.key;
+        int specialColor = theme.special;
+        int textColor = theme.text;
+        int dimColor = theme.dim;
+        int subColor = theme.sub;
         bg.setColor(bgColor);
         canvas.drawRect(0, 0, getWidth(), getHeight(), bg);
 
@@ -644,12 +657,12 @@ public class KeyboardView extends View {
             RectF last = numpadLeftKeys.get(numpadLeftKeys.size() - 1).rect;
             RectF strip = new RectF(first.left, first.top, first.right, last.bottom);
             keyPaint.setStyle(Paint.Style.FILL);
-            keyPaint.setColor(dark ? 0xFF393939 : 0xFFFFFFFF);
+            keyPaint.setColor(theme.key);
             canvas.drawRoundRect(strip, dp(7), dp(7), keyPaint);
             if (keyBorders) {
                 keyPaint.setStyle(Paint.Style.STROKE);
                 keyPaint.setStrokeWidth(dp(1));
-                keyPaint.setColor(dark ? 0xFF4A4A4A : 0xFFCCCCCC);
+                keyPaint.setColor(theme.border);
                 canvas.drawRoundRect(strip, dp(7), dp(7), keyPaint);
                 keyPaint.setStyle(Paint.Style.FILL);
             }
@@ -659,7 +672,7 @@ public class KeyboardView extends View {
                     strip.bottom - dp(10), subPaint);
             for (Key k : numpadLeftKeys) {
                 if (k == pressed) {
-                    keyPaint.setColor(dark ? 0xFF4D4D4D : 0xFFCCCCCC);
+                    keyPaint.setColor(theme.pressed);
                     canvas.drawRoundRect(k.rect, dp(7), dp(7), keyPaint);
                 }
                 textPaint.setColor(textColor);
@@ -678,8 +691,8 @@ public class KeyboardView extends View {
                         || k.action == A_ENTER;
                 if (keyBorders || bottomPill || k == pressed || active) {
                     keyPaint.setStyle(Paint.Style.FILL);
-                    keyPaint.setColor(k == pressed ? (dark ? 0xFF4D4D4D : 0xFFCCCCCC)
-                            : active ? 0xFFE5252A
+                    keyPaint.setColor(k == pressed ? theme.pressed
+                            : active ? theme.accent
                             : special ? specialColor : keyColor);
                     // Demo: ?১২৩/ABC and enter are round pills,
                     // other keys have lightly rounded corners.
@@ -689,12 +702,12 @@ public class KeyboardView extends View {
                     if (keyBorders && k != pressed && !active) {
                         keyPaint.setStyle(Paint.Style.STROKE);
                         keyPaint.setStrokeWidth(dp(1));
-                        keyPaint.setColor(dark ? 0xFF4A4A4A : 0xFFCCCCCC);
+                        keyPaint.setColor(theme.border);
                         canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
                         keyPaint.setStyle(Paint.Style.FILL);
                     }
                 }
-                int labelColor = active ? 0xFFFFFFFF
+                int labelColor = active ? (theme.dark && theme.accent != 0xFFE5252A ? 0xFF111111 : 0xFFFFFFFF)
                         : k.dim ? dimColor : textColor;
                 textPaint.setColor(labelColor);
                 if (k.action == A_DEL || k.action == A_CURSOR) {
@@ -723,9 +736,9 @@ public class KeyboardView extends View {
             float bh = dp(58);
             float bx = Math.min(Math.max(pressed.rect.centerX() - bw / 2, dp(2)), getWidth() - bw - dp(2));
             float by = Math.max(dp(2), pressed.rect.top - bh - dp(4));
-            keyPaint.setColor(dark ? 0xFF404040 : 0xFFFFFFFF);
+            keyPaint.setColor(theme.special);
             canvas.drawRoundRect(new RectF(bx, by, bx + bw, by + bh), dp(8), dp(8), keyPaint);
-            accentPaint.setColor(0xFFE5252A);
+            accentPaint.setColor(theme.accent);
             canvas.drawCircle(bx + bw / 2, by + bh - dp(7), dp(3), accentPaint);
             textPaint.setColor(textColor);
             drawFitted(canvas, pressed.label, bx + bw / 2, by + bh / 2 - dp(3),
@@ -733,18 +746,18 @@ public class KeyboardView extends View {
         }
         // Long-press alternates popup
         if (popupAlts != null && popupRect != null) {
-            keyPaint.setColor(dark ? 0xFF404040 : 0xFFFFFFFF);
+            keyPaint.setColor(theme.special);
             canvas.drawRoundRect(popupRect, dp(8), dp(8), keyPaint);
             float cell = popupRect.width() / popupAlts.length;
             for (int i = 0; i < popupAlts.length; i++) {
                 float cx = popupRect.left + cell * (i + 0.5f);
                 if (i == popupIndex) {
-                    accentPaint.setColor(0xFFE5252A);
+                    accentPaint.setColor(theme.accent);
                     canvas.drawRoundRect(new RectF(popupRect.left + cell * i + dp(3),
                             popupRect.top + dp(3), popupRect.left + cell * (i + 1) - dp(3),
                             popupRect.bottom - dp(3)), dp(8), dp(8), accentPaint);
                 }
-                textPaint.setColor(i == popupIndex ? 0xFFFFFFFF : textColor);
+                textPaint.setColor(i == popupIndex ? (theme.dark && theme.accent != 0xFFE5252A ? 0xFF111111 : 0xFFFFFFFF) : textColor);
                 drawFitted(canvas, popupAlts[i], cx, popupRect.centerY(),
                         cell - dp(6), dp(23));
             }

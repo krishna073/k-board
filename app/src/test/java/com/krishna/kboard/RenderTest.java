@@ -351,7 +351,7 @@ public class RenderTest {
         assertTrue(svc.lastGifSearchUrl.contains("q=cat"));
 
         // Back returns to the Bengali keyboard, panel gone.
-        android.widget.Button back = findButton(input, "←");
+        android.widget.Button back = findButton(input, "\u2039");
         assertNotNull(back);
         back.performClick();
         ShadowLooper.idleMainLooper();
@@ -370,17 +370,17 @@ public class RenderTest {
         assertFalse(svc.gifModeActive());
         assertEquals(View.VISIBLE, panel.getVisibility());
         assertEquals(View.GONE, kv.getVisibility());
-        findButton(input, "←").performClick();
+        findButton(input, "\u2039").performClick();
         assertEquals(View.VISIBLE, kv.getVisibility());
         svc.onClipboard();
         ShadowLooper.idleMainLooper();
         assertEquals(View.VISIBLE, panel.getVisibility());
-        findButton(input, "←").performClick();
+        findButton(input, "\u2039").performClick();
         svc.onMenu();
         ShadowLooper.idleMainLooper();
         assertEquals(View.VISIBLE, panel.getVisibility());
         assertTrue(findText(input, "Bengali layout"));
-        findButton(input, "←").performClick();
+        findButton(input, "\u2039").performClick();
         assertEquals(View.VISIBLE, kv.getVisibility());
         assertEquals(KeyboardView.MODE_BN, kv.getMode());
     }
@@ -758,7 +758,7 @@ public class RenderTest {
         TextView item = findTextView(input, "কপি করা লেখা");
         assertNotNull("copied text in clipboard panel", item);
         renderView(input, 412, "kboard-clipboard.png");
-        item.performClick();
+        ((View) item.getParent()).performClick();
         ShadowLooper.idleMainLooper();
         assertTrue("item tap commits text", committed.contains("কপি করা লেখা"));
         assertEquals(View.GONE, panel.getVisibility());
@@ -771,7 +771,7 @@ public class RenderTest {
         committed.clear();
         svc.onClipboard();
         android.widget.Button paste =
-            findButton(input, "📋 Paste latest copy");
+            findButton(input, "Paste latest copy");
         assertNotNull("paste button", paste);
         paste.performClick();
         ShadowLooper.idleMainLooper();
@@ -786,7 +786,7 @@ public class RenderTest {
         svc.onClipboard();
         TextView item2 = findTextView(input, "সর্বশেষ কপি");
         assertNotNull(item2);
-        item2.performClick();
+        ((View) item2.getParent()).performClick();
         ShadowLooper.idleMainLooper();
         assertTrue("fallback uses editor paste",
                 contextActions.contains(android.R.id.paste));
@@ -1027,6 +1027,159 @@ public class RenderTest {
         assertEquals("english autocorrect", "the ", text.toString());
     }
 
+    /** v2.7: theme pack + clipboard cards with pin. Both new
+     *  themes recolour keyboard and clipboard panel; the choice
+     *  persists in preferences; long-press Pin/Delete works and
+     *  pinned clips survive clearing recent. */
+    @Test public void themePackAndClipboardPin() throws Exception {
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().putString("theme", "midnight_gold")
+                .putBoolean("dark", true).remove("clips").apply();
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        KeyboardView kv = (KeyboardView) ((ViewGroup) input).getChildAt(1);
+        assertEquals("gold theme applied", "midnight_gold",
+                kv.getTheme().id);
+        kv.setSuggestions(new ArrayList<String>());
+        renderView(input, 412, "kboard-theme-gold.png");
+        Bitmap gold = drawKv(kv);
+        assertEquals("gold bg pixel", Core.THEMES[0].bg,
+                gold.getPixel(6, 6));
+
+        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+            RuntimeEnvironment.getApplication()
+                .getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        for (String clip : new String[]{"কি অবস্থা", "Hello, how are you?",
+                "ধন্যবাদ বন্ধু"}) {
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("t", clip));
+            svc.captureCurrentClip();
+        }
+        ShadowLooper.idleMainLooper();
+        svc.onClipboard();
+        ShadowLooper.idleMainLooper();
+        assertTrue("recent header", findText(input, "RECENT"));
+        assertNotNull("paste pill", findButton(input, "Paste latest copy"));
+        renderView(input, 412, "kboard-clipboard-gold.png");
+
+        // Long-press a card -> Pin menu -> pinned section appears.
+        TextView card = findTextView(input, "কি অবস্থা");
+        assertNotNull(card);
+        ((View) card.getParent()).performLongClick();
+        ShadowLooper.idleMainLooper();
+        android.widget.Button pinBtn = findButton(input, "Pin");
+        assertNotNull("pin menu", pinBtn);
+        pinBtn.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue("pinned header", findText(input, "PINNED"));
+        assertNotNull("pinned card shown",
+                findTextView(input, "কি অবস্থা"));
+        String stored = prefs.getString("clips", "");
+        assertTrue("pin persisted",
+                new Core.ClipboardStore(stored).isPinned("কি অবস্থা"));
+
+        // Clear recent keeps the pinned clip. Empty the system
+        // clipboard first so its change listener cannot re-add the
+        // latest copy after the clear.
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("t", ""));
+        ShadowLooper.idleMainLooper();
+        android.widget.Button clear = findButton(input, "Clear recent");
+        assertNotNull(clear);
+        clear.performClick();
+        ShadowLooper.idleMainLooper();
+        assertNotNull("pinned survives clear",
+                findTextView(input, "কি অবস্থা"));
+        assertNull("recent cleared",
+                findTextView(input, "ধন্যবাদ বন্ধু"));
+
+        // Long-press pinned card -> Delete removes it.
+        TextView pinnedCard = findTextView(input, "কি অবস্থা");
+        ((View) pinnedCard.getParent()).performLongClick();
+        ShadowLooper.idleMainLooper();
+        android.widget.Button delBtn = findButton(input, "Delete");
+        assertNotNull(delBtn);
+        delBtn.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue("empty state", findText(input,
+                "No clips yet \u2014 copied text will appear here."));
+
+        // Switch theme in preferences: new service picks it up.
+        prefs.edit().putString("theme", "dark_glass_teal").apply();
+        KBoardService svc2 = Robolectric.buildService(KBoardService.class).create().get();
+        View input2 = svc2.onCreateInputView();
+        KeyboardView kv2 = (KeyboardView) ((ViewGroup) input2).getChildAt(1);
+        assertEquals("teal theme persisted", "dark_glass_teal",
+                kv2.getTheme().id);
+        kv2.setSuggestions(new ArrayList<String>());
+        renderView(input2, 412, "kboard-theme-teal.png");
+        Bitmap teal = drawKv(kv2);
+        assertEquals("teal bg pixel", Core.THEMES[1].bg,
+                teal.getPixel(6, 6));
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "t", "কি অবস্থা"));
+        svc2.captureCurrentClip();
+        svc2.onClipboard();
+        ShadowLooper.idleMainLooper();
+        renderView(input2, 412, "kboard-clipboard-teal.png");
+        // Borders off still renders in theme colours.
+        kv2.setKeyBorders(false);
+        renderView(kv2, 412, "kboard-theme-teal-noborders.png");
+        kv2.setKeyBorders(true);
+        prefs.edit().remove("theme").apply();
+    }
+
+    /** v2.7 Privacy: Learn-from-typing off stops new learning;
+     *  Delete learned words and data wipes learned words/pairs and
+     *  clipboard history but keeps pinned clips. */
+    @Test public void privacySettings() throws Exception {
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences(KBoardService.PREFS, 0);
+        // Seed learned data + clips (one pinned, one recent).
+        Core.ClipboardStore seed = new Core.ClipboardStore();
+        seed.add("recent clip");
+        seed.add("pinned clip");
+        seed.pin("pinned clip");
+        prefs.edit()
+                .putString("user_dict_bn", "শেখাশব্দ")
+                .putString("user_dict_en", "learnedword")
+                .putString("clips", seed.serialize())
+                .putBoolean("learn_from_typing", false)
+                .apply();
+
+        // Learning off: service learns nothing new.
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        svc.onCreateInputView();
+        svc.learnWord("আমি", "নতুনশব্দ");
+        ShadowLooper.idleMainLooper();
+        assertFalse("no learning while off",
+                prefs.getString("user_dict_bn", "").contains("নতুনশব্দ"));
+
+        // Delete button wipes learned data + recent, keeps pinned.
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper();
+        View decor = a.getWindow().getDecorView();
+        assertTrue(findText(decor, "Privacy"));
+        assertTrue(findText(decor,
+                "Deletes learned words, learned word pairs "
+                + "and clipboard history. Pinned clips are kept."));
+        android.widget.Button del =
+                findButton(decor, "Delete learned words and data");
+        assertNotNull(del);
+        del.performClick();
+        ShadowLooper.idleMainLooper();
+        assertNull("bn learned deleted",
+                prefs.getString("user_dict_bn", null));
+        assertNull("en learned deleted",
+                prefs.getString("user_dict_en", null));
+        Core.ClipboardStore after =
+                new Core.ClipboardStore(prefs.getString("clips", ""));
+        assertTrue("recent history deleted", after.items().isEmpty());
+        assertTrue("pinned clip kept", after.isPinned("pinned clip"));
+        prefs.edit().putBoolean("learn_from_typing", true).apply();
+    }
+
     /** v2.4: onboarding design B (white minimal, English UI) with
      *  Enable / Select / Try steps, tick state, English settings. */
     @Test public void onboardingDesignBAndEnglishSettings() throws Exception {
@@ -1041,8 +1194,12 @@ public class RenderTest {
                 "Your typing never leaves your phone.",
                 "Settings", "Default layout", "Bengali", "Avro phonetic",
                 "Typing", "Autocorrect",
-                "Look and feel", "Dark theme", "Vibration on key press",
+                "Look and feel", "Theme", "Midnight Gold", "Dark Glass Teal",
+                "Classic Dark", "Light", "Vibration on key press",
                 "Key borders", "Touch sensitivity: Low — High",
+                "Privacy", "Learn from typing",
+                "Delete learned words and data",
+                "K Board never sends your typing anywhere.",
                 "Update", "Check for updates"}) {
             assertTrue("missing label: " + label, findText(decor, label));
         }

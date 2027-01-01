@@ -204,7 +204,30 @@ public class MainActivity extends Activity {
                 13, GREY, false), lp(-1, -2, 4));
 
         root.addView(text("Look and feel", 17, INK, true), lp(-1, -2, 24));
-        root.addView(settingSwitch("Dark theme", "dark", true), lp(-1, -2, 8));
+        root.addView(text("Theme", 16, INK, false), lp(-1, -2, 12));
+        RadioGroup themeGroup = new RadioGroup(this);
+        Core.Theme currentTheme = Core.themeById(
+                prefs().getString("theme", null),
+                prefs().getBoolean("dark", true));
+        for (int i = 0; i < Core.THEMES.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setText(Core.THEMES[i].name);
+            rb.setTextColor(INK);
+            rb.setTextSize(16);
+            rb.setButtonTintList(ColorStateList.valueOf(TEAL));
+            rb.setId(i + 200);
+            themeGroup.addView(rb);
+            if (Core.THEMES[i] == currentTheme) themeGroup.check(i + 200);
+        }
+        themeGroup.setOnCheckedChangeListener((g, id) -> {
+            Core.Theme chosen = Core.THEMES[id - 200];
+            prefs().edit().putString("theme", chosen.id)
+                    .putBoolean("dark", chosen.dark).apply();
+        });
+        root.addView(themeGroup, lp(-1, -2, 4));
+        root.addView(text("The theme recolours the whole keyboard: "
+                + "keys, toolbar and panels.", 13, GREY, false),
+                lp(-1, -2, 4));
         root.addView(settingSwitch("Vibration on key press", "haptics", true),
                 lp(-1, -2, 4));
         root.addView(settingSwitch("Key borders", "key_borders", true), lp(-1, -2, 4));
@@ -225,6 +248,24 @@ public class MainActivity extends Activity {
         });
         root.addView(sensitivity, lp(-1, -2, 6));
 
+        root.addView(text("Privacy", 17, INK, true), lp(-1, -2, 24));
+        root.addView(settingSwitch("Learn from typing",
+                "learn_from_typing", true), lp(-1, -2, 8));
+        root.addView(text("Learns the words you type so suggestions "
+                + "match you. Turning this off stops new learning; "
+                + "words already learned stay until you delete them.",
+                13, GREY, false), lp(-1, -2, 4));
+        Button deleteData = pillButton(
+                "Delete learned words and data", false);
+        deleteData.setTextColor(0xFFC62828);
+        deleteData.setOnClickListener(v -> deleteLearnedData());
+        root.addView(deleteData, lp(-1, -2, 14));
+        root.addView(text("Deletes learned words, learned word pairs "
+                + "and clipboard history. Pinned clips are kept.",
+                13, GREY, false), lp(-1, -2, 6));
+        root.addView(text("K Board never sends your typing anywhere.",
+                14, INK, false), lp(-1, -2, 14));
+
         root.addView(text("Update", 17, INK, true), lp(-1, -2, 24));
         Button update = pillButton("Check for updates", true);
         update.setOnClickListener(v -> checkUpdate(true));
@@ -244,6 +285,21 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
         }
         checkUpdate(false);
+    }
+
+    /** Privacy (v2.7): wipe learned words/pairs and clipboard
+     *  history. Pinned clips are kept, as the note under the
+     *  button says. */
+    void deleteLearnedData() {
+        Core.ClipboardStore clips = new Core.ClipboardStore(
+                prefs().getString("clips", ""));
+        clips.clear(); // recent only; pinned stay
+        prefs().edit()
+                .remove("user_dict_bn")
+                .remove("user_dict_en")
+                .putString("clips", clips.serialize())
+                .apply();
+        toast("Learned words and clipboard history deleted.");
     }
 
     private Switch settingSwitch(String label, String key, boolean def) {

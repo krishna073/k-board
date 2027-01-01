@@ -5,6 +5,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Vibrator;
 import android.text.InputType;
@@ -100,6 +101,9 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     /** Learn a finished word and the pair before it (v2.5). Never in
      *  password fields; stored only on this phone. */
     void learnWord(String prev, String word) {
+        // Privacy (v2.7): "Learn from typing" off stops all new
+        // learning; words learned before stay until deleted.
+        if (!prefs().getBoolean("learn_from_typing", true)) return;
         if (passwordField || gifMode || word == null) return;
         String w = mode == KeyboardView.MODE_EN
                 ? word.trim().toLowerCase() : word.trim();
@@ -117,7 +121,34 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         lastCorrectionFixed = null;
         lastCorrectionSep = null;
     }
-    private boolean darkTheme() { return prefs().getBoolean("dark", true); }
+    private boolean darkTheme() { return theme().dark; }
+    /** v2.7 theme pack: stored theme id, falling back to the old
+     *  dark/light preference for existing users. */
+    Core.Theme theme() {
+        return Core.themeById(prefs().getString("theme", null),
+                prefs().getBoolean("dark", true));
+    }
+    void applyTheme() {
+        Core.Theme t = theme();
+        if (container != null) container.setBackgroundColor(t.bg);
+        if (keyboard != null) keyboard.setTheme(t);
+    }
+    private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dp(radiusDp));
+        d.setColor(fill);
+        if (stroke != 0) d.setStroke(Math.max(1, dp(1)), stroke);
+        return d;
+    }
+    private void stylePanelButton(Button b, boolean accent) {
+        Core.Theme t = theme();
+        b.setAllCaps(false);
+        b.setTextColor(accent ? t.accent : t.text);
+        b.setBackground(rounded(accent ? t.accentSoft : t.card,
+                accent ? t.accent : t.cardStroke, 14));
+        b.setStateListAnimator(null);
+    }
     private boolean keyBorders() { return prefs().getBoolean("key_borders", true); }
     private int touchSensitivity() {
         return Core.clampSensitivity(prefs().getInt("touch_sensitivity", 4));
@@ -221,7 +252,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     @Override public View onCreateInputView() {
         container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
+        container.setBackgroundColor(theme().bg);
 
         panel = new ScrollView(this);
         panelContent = new LinearLayout(this);
@@ -231,7 +262,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
         keyboard = new KeyboardView(this);
         keyboard.setListener(this);
-        keyboard.setDark(darkTheme());
+        keyboard.setTheme(theme());
         keyboard.setKeyBorders(keyBorders());
         keyboard.setSensitivity(touchSensitivity());
         keyboard.setMode(mode);
@@ -260,7 +291,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                  variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
                  variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         if (keyboard != null) {
-            keyboard.setDark(darkTheme());
+            applyTheme();
             keyboard.setKeyBorders(keyBorders());
             keyboard.setSensitivity(touchSensitivity());
             keyboard.setMode(mode);
@@ -634,6 +665,8 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         panel.setLayoutParams(lp);
     }
     private void hidePanel() {
+        clipEditMode = false;
+        clipMenuItem = null;
         exitGifMode();
         if (panel != null) panel.setVisibility(View.GONE);
         if (keyboard != null) keyboard.setVisibility(View.VISIBLE);
@@ -663,25 +696,53 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     String gifQueryText() { return gifQuery.toString(); }
 
     private TextView panelHeader(String title) {
+        return panelHeader(title, null);
+    }
+    private TextView panelHeader(String title, Runnable editAction) {
+        Core.Theme t = theme();
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(4), dp(6), dp(4), dp(6));
         Button back = new Button(this);
-        back.setText("←");
-        back.setTextSize(20);
-        // Arrow only (Krishna), same generous tap target as before.
-        back.setMinWidth(dp(64));
-        back.setMinimumWidth(dp(64));
-        back.setMinHeight(dp(48));
-        back.setMinimumHeight(dp(48));
+        back.setText("\u2039");
+        back.setTextSize(24);
+        back.setTextColor(t.text);
+        back.setAllCaps(false);
+        back.setBackground(rounded(t.bg, t.accent, 999));
+        back.setMinWidth(dp(44));
+        back.setMinimumWidth(dp(44));
+        back.setMinHeight(dp(44));
+        back.setMinimumHeight(dp(44));
+        back.setPadding(0, 0, 0, dp(4));
+        back.setStateListAnimator(null);
         back.setOnClickListener(v -> hidePanel());
         panelTitle = new TextView(this);
         panelTitle.setText(title);
-        panelTitle.setTextSize(17);
-        panelTitle.setTextColor(darkTheme() ? Color.WHITE : Color.BLACK);
-        panelTitle.setPadding(dp(12), 0, 0, 0);
+        panelTitle.setTextSize(21);
+        panelTitle.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-light", android.graphics.Typeface.NORMAL));
+        panelTitle.setTextColor(t.text);
+        panelTitle.setPadding(dp(14), 0, 0, 0);
         bar.addView(back);
-        bar.addView(panelTitle);
+        bar.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (editAction != null) {
+            Button edit = new Button(this);
+            edit.setText("\u270E");
+            edit.setTextSize(19);
+            edit.setTextColor(t.accent);
+            edit.setAllCaps(false);
+            edit.setBackground(rounded(t.bg, t.accent, 999));
+            edit.setMinWidth(dp(44));
+            edit.setMinimumWidth(dp(44));
+            edit.setMinHeight(dp(44));
+            edit.setMinimumHeight(dp(44));
+            edit.setPadding(0, 0, 0, dp(2));
+            edit.setStateListAnimator(null);
+            edit.setContentDescription("Edit clips");
+            edit.setOnClickListener(v -> editAction.run());
+            bar.addView(edit);
+        }
         panelContent.addView(bar);
         return panelTitle;
     }
@@ -689,7 +750,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     @Override public void onEmoji() {
         if (panelContent == null) return;
         panelContent.removeAllViews();
-        panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
+        panelContent.setBackgroundColor(theme().bg);
         panelHeader("Emoji");
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(8);
@@ -713,67 +774,226 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         showPanel();
     }
 
+    // v2.7 clipboard panel state: edit mode shows delete marks;
+    // long-pressing a card opens its Pin/Delete menu at the top.
+    private boolean clipEditMode = false;
+    private String clipMenuItem = null;
+
+    private TextView clipSectionHeader(String label) {
+        Core.Theme t = theme();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(6), dp(14), dp(6), dp(8));
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(12);
+        tv.setLetterSpacing(0.18f);
+        tv.setTextColor(t.sub);
+        row.addView(tv);
+        View line = new View(this);
+        line.setBackgroundColor(t.cardStroke);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(1), 1f);
+        lp.leftMargin = dp(12);
+        row.addView(line, lp);
+        panelContent.addView(row);
+        return tv;
+    }
+
+    private void addClipGrid(List<String> clips, boolean pinnedSection) {
+        Core.Theme t = theme();
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(2);
+        for (String item : clips) {
+            android.widget.FrameLayout card = new android.widget.FrameLayout(this);
+            card.setBackground(rounded(t.card, t.cardStroke, 16));
+            TextView tv = new TextView(this);
+            tv.setText(item.length() > 140 ? item.substring(0, 140) + "\u2026" : item);
+            tv.setTextColor(t.text);
+            tv.setTextSize(15);
+            tv.setMaxLines(3);
+            tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tv.setPadding(dp(14), dp(12), dp(14), dp(12));
+            card.addView(tv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            if (pinnedSection && !clipEditMode) {
+                TextView pin = new TextView(this);
+                pin.setText("\uD83D\uDCCC");
+                pin.setTextSize(13);
+                pin.setPadding(0, dp(8), dp(10), 0);
+                android.widget.FrameLayout.LayoutParams plp =
+                        new android.widget.FrameLayout.LayoutParams(-2, -2);
+                plp.gravity = Gravity.TOP | Gravity.END;
+                card.addView(pin, plp);
+            }
+            if (clipEditMode) {
+                Button del = new Button(this);
+                del.setText("\u2715");
+                del.setTextSize(14);
+                del.setTextColor(0xFFE57373);
+                del.setAllCaps(false);
+                del.setBackground(rounded(t.card, t.cardStroke, 999));
+                del.setMinWidth(dp(36));
+                del.setMinimumWidth(dp(36));
+                del.setMinHeight(dp(36));
+                del.setMinimumHeight(dp(36));
+                del.setPadding(0, 0, 0, 0);
+                del.setStateListAnimator(null);
+                del.setContentDescription("Delete clip");
+                del.setOnClickListener(v -> {
+                    clipStore.remove(item); saveClips(); onClipboard();
+                });
+                android.widget.FrameLayout.LayoutParams dlp =
+                        new android.widget.FrameLayout.LayoutParams(dp(36), dp(36));
+                dlp.gravity = Gravity.TOP | Gravity.END;
+                dlp.topMargin = dp(6); dlp.rightMargin = dp(6);
+                card.addView(del, dlp);
+            }
+            card.setClickable(true);
+            card.setOnClickListener(v -> {
+                if (clipEditMode) return;
+                if (pasteText(item)) hidePanel();
+                else toast("Paste is not allowed here.");
+            });
+            card.setOnLongClickListener(v -> {
+                clipMenuItem = item;
+                onClipboard();
+                return true;
+            });
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            int screenDp = (int) (getResources().getDisplayMetrics().widthPixels
+                    / getResources().getDisplayMetrics().density);
+            lp.width = dp(Math.max(120, screenDp / 2 - 21));
+            lp.height = dp(80);
+            lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+            grid.addView(card, lp);
+        }
+        panelContent.addView(grid);
+    }
+
     @Override public void onClipboard() {
         if (panelContent == null) return;
         captureCurrentClip();
+        refreshClipboard();
+    }
+    private void refreshClipboard() {
+        if (panelContent == null) return;
+        Core.Theme t = theme();
         panelContent.removeAllViews();
-        panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
-        panelHeader("Clipboard");
-        // Direct paste (v2.3): works even when long-press paste in the
-        // host field does nothing, and when the copied text never made
-        // it into history.
+        panelContent.setBackgroundColor(t.bg);
+        panelContent.setPadding(dp(10), dp(4), dp(10), dp(12));
+        panelHeader("Clipboard", () -> {
+            clipEditMode = !clipEditMode;
+            clipMenuItem = null;
+            refreshClipboard();
+        });
+        // Direct paste pill (demo): works even when long-press paste
+        // in the host field does nothing.
+        LinearLayout pasteRow = new LinearLayout(this);
+        pasteRow.setGravity(Gravity.CENTER);
+        pasteRow.setPadding(0, dp(8), 0, dp(4));
         Button paste = new Button(this);
-        paste.setText("📋 Paste latest copy");
-        paste.setTextSize(16);
-        paste.setMinHeight(dp(52));
-        paste.setMinimumHeight(dp(52));
+        paste.setText("Paste latest copy");
+        paste.setTextSize(15);
+        stylePanelButton(paste, true);
+        paste.setBackground(rounded(t.accentSoft, t.accent, 999));
+        paste.setMinHeight(dp(44));
+        paste.setMinimumHeight(dp(44));
         paste.setOnClickListener(v -> {
             if (pasteLatest()) hidePanel();
             else toast("Nothing to paste yet. Copy some text first.");
         });
-        panelContent.addView(paste);
-        List<String> items = clipStore.items();
-        if (items.isEmpty()) {
-            TextView t = new TextView(this);
-            t.setText("Nothing copied yet. Copy text anywhere, then paste it "
-                    + "with the button above. Copies also collect here "
-                    + "when the keyboard opens.");
-            t.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
-            t.setPadding(dp(16), dp(16), dp(16), dp(16));
-            panelContent.addView(t);
-        }
-        for (String item : items) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView t = new TextView(this);
-            t.setText(item.length() > 120 ? item.substring(0, 120) + "…" : item);
-            t.setTextColor(darkTheme() ? Color.WHITE : Color.BLACK);
-            t.setTextSize(15);
-            t.setPadding(dp(16), dp(12), dp(8), dp(12));
-            // Whole row is the tap target (v2.3), not only the text;
-            // failure is reported instead of silently closing.
-            View.OnClickListener pick = v -> {
-                if (pasteText(item)) hidePanel();
-                else toast("Paste is not allowed here.");
-            };
-            t.setOnClickListener(pick);
-            row.setOnClickListener(pick);
-            row.setClickable(true);
-            Button del = new Button(this);
-            del.setText("✕");
-            del.setOnClickListener(v -> {
-                clipStore.remove(item); saveClips(); onClipboard();
+        pasteRow.addView(paste, new LinearLayout.LayoutParams(dp(240), dp(44)));
+        panelContent.addView(pasteRow);
+
+        // Long-press menu for one card: Pin/Unpin + Delete.
+        if (clipMenuItem != null) {
+            final String item = clipMenuItem;
+            LinearLayout menu = new LinearLayout(this);
+            menu.setOrientation(LinearLayout.VERTICAL);
+            menu.setBackground(rounded(t.card, t.accent, 16));
+            menu.setPadding(dp(8), dp(6), dp(8), dp(6));
+            Button pinBtn = new Button(this);
+            pinBtn.setText(clipStore.isPinned(item) ? "Unpin" : "Pin");
+            pinBtn.setTextSize(16);
+            stylePanelButton(pinBtn, false);
+            pinBtn.setBackground(rounded(t.card, 0, 10));
+            pinBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            pinBtn.setOnClickListener(v -> {
+                if (clipStore.isPinned(item)) clipStore.unpin(item);
+                else clipStore.pin(item);
+                saveClips(); clipMenuItem = null; refreshClipboard();
             });
-            row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.addView(del);
-            panelContent.addView(row);
+            Button delBtn = new Button(this);
+            delBtn.setText("Delete");
+            delBtn.setTextSize(16);
+            stylePanelButton(delBtn, false);
+            delBtn.setTextColor(0xFFE57373);
+            delBtn.setBackground(rounded(t.card, 0, 10));
+            delBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            delBtn.setOnClickListener(v -> {
+                clipStore.remove(item);
+                saveClips(); clipMenuItem = null; refreshClipboard();
+            });
+            Button cancelBtn = new Button(this);
+            cancelBtn.setText("Cancel");
+            cancelBtn.setTextSize(16);
+            stylePanelButton(cancelBtn, false);
+            cancelBtn.setBackground(rounded(t.card, 0, 10));
+            cancelBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            cancelBtn.setOnClickListener(v -> {
+                clipMenuItem = null; refreshClipboard();
+            });
+            menu.addView(pinBtn);
+            menu.addView(delBtn);
+            menu.addView(cancelBtn);
+            LinearLayout.LayoutParams mlp =
+                    new LinearLayout.LayoutParams(dp(220), -2);
+            mlp.gravity = Gravity.END;
+            mlp.topMargin = dp(6);
+            mlp.rightMargin = dp(6);
+            panelContent.addView(menu, mlp);
         }
-        if (!items.isEmpty()) {
+
+        List<String> recent = clipStore.items();
+        List<String> pinned = clipStore.pinnedItems();
+        if (recent.isEmpty() && pinned.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No clips yet \u2014 copied text will appear here.");
+            empty.setTextColor(t.sub);
+            empty.setTextSize(15);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(16), dp(28), dp(16), dp(16));
+            panelContent.addView(empty);
+        }
+        if (!recent.isEmpty()) {
+            clipSectionHeader("RECENT");
+            addClipGrid(recent, false);
+            TextView hint = new TextView(this);
+            hint.setText("Tap to paste \u00B7 Long-press for options");
+            hint.setTextColor(t.sub);
+            hint.setTextSize(12);
+            hint.setPadding(dp(6), dp(6), dp(6), 0);
+            panelContent.addView(hint);
+        }
+        if (!pinned.isEmpty()) {
+            clipSectionHeader("PINNED");
+            addClipGrid(pinned, true);
+        }
+        if (!recent.isEmpty()) {
             Button clear = new Button(this);
-            clear.setText("Clear all");
-            clear.setOnClickListener(v -> { clipStore.clear(); saveClips(); onClipboard(); });
-            panelContent.addView(clear);
+            clear.setText("Clear recent");
+            clear.setTextSize(14);
+            stylePanelButton(clear, false);
+            clear.setBackground(rounded(t.bg, 0, 10));
+            clear.setTextColor(t.sub);
+            clear.setOnClickListener(v -> {
+                clipStore.clear(); saveClips(); refreshClipboard();
+            });
+            LinearLayout.LayoutParams clp =
+                    new LinearLayout.LayoutParams(-2, -2);
+            clp.gravity = Gravity.CENTER_HORIZONTAL;
+            clp.topMargin = dp(10);
+            panelContent.addView(clear, clp);
         }
         showPanel();
     }
@@ -783,14 +1003,18 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     @Override public void onMenu() {
         if (panelContent == null) return;
+        Core.Theme t = theme();
         panelContent.removeAllViews();
-        panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
+        panelContent.setBackgroundColor(t.bg);
+        panelContent.setPadding(dp(12), dp(4), dp(12), dp(12));
         panelHeader("Menu");
         String[] names = {"Bengali layout", "Avro phonetic", "English"};
         for (int i = 0; i < names.length; i++) {
             final int m = i;
             Button b = new Button(this);
-            b.setText((mode == m ? "✓ " : "") + names[i]);
+            b.setText((mode == m ? "\u2713 " : "") + names[i]);
+            b.setTextSize(16);
+            stylePanelButton(b, false);
             b.setOnClickListener(v -> {
                 commitAvro();
                 mode = m;
@@ -798,32 +1022,47 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 if (keyboard != null) { keyboard.setMode(mode); keyboard.requestLayout(); }
                 hidePanel(); updateSuggestions();
             });
-            panelContent.addView(b);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(8);
+            panelContent.addView(b, lp);
         }
-        Button theme = new Button(this);
-        theme.setText(darkTheme() ? "Switch to light theme" : "Switch to dark theme");
-        theme.setOnClickListener(v -> {
-            boolean d = !darkTheme();
-            prefs().edit().putBoolean("dark", d).apply();
-            if (keyboard != null) keyboard.setDark(d);
-            if (container != null)
-                container.setBackgroundColor(d ? 0xFF1E1E1E : 0xFFF2F2F2);
+        Button themeBtn = new Button(this);
+        themeBtn.setText("Theme: " + t.name);
+        themeBtn.setTextSize(16);
+        stylePanelButton(themeBtn, true);
+        themeBtn.setOnClickListener(v -> {
+            Core.Theme next = Core.nextTheme(
+                    prefs().getString("theme", null),
+                    prefs().getBoolean("dark", true));
+            prefs().edit().putString("theme", next.id)
+                    .putBoolean("dark", next.dark).apply();
+            applyTheme();
             onMenu();
         });
-        panelContent.addView(theme);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+        tlp.topMargin = dp(8);
+        panelContent.addView(themeBtn, tlp);
         Button borders = new Button(this);
         borders.setText(keyBorders() ? "Key borders: On" : "Key borders: Off");
+        borders.setTextSize(16);
+        stylePanelButton(borders, false);
         borders.setOnClickListener(v -> {
             boolean b = !keyBorders();
             prefs().edit().putBoolean("key_borders", b).apply();
             if (keyboard != null) keyboard.setKeyBorders(b);
             onMenu();
         });
-        panelContent.addView(borders);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = dp(8);
+        panelContent.addView(borders, blp);
         Button settings = new Button(this);
-        settings.setText("⚙️ K Board settings");
+        settings.setText("K Board settings");
+        settings.setTextSize(16);
+        stylePanelButton(settings, false);
         settings.setOnClickListener(v -> onSettings());
-        panelContent.addView(settings);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.topMargin = dp(8);
+        panelContent.addView(settings, slp);
         showPanel();
     }
 
@@ -911,7 +1150,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         gifMode = true;
         gifQuery.setLength(0);
         panelContent.removeAllViews();
-        panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
+        panelContent.setBackgroundColor(theme().bg);
         panelHeader("GIF");
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -921,7 +1160,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         gifQueryView.setTextSize(17);
         gifQueryView.setSingleLine(true);
         gifQueryView.setPadding(dp(12), dp(12), dp(12), dp(12));
-        gifQueryView.setBackgroundColor(darkTheme() ? 0xFF1C1C1C : 0xFFFFFFFF);
+        gifQueryView.setBackgroundColor(theme().card);
         // Tapping the search box keeps the English keyboard up and focused
         // on the query — typing always lands here while the panel is open.
         gifQueryView.setOnClickListener(v -> {
@@ -942,7 +1181,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         gifStatus = new TextView(this);
         gifStatus.setText("Type in English below and tap Search "
                 + "(for example cat, happy). Internet needed.");
-        gifStatus.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
+        gifStatus.setTextColor(theme().sub);
         gifStatus.setPadding(dp(16), dp(6), dp(16), dp(6));
         panelContent.addView(gifStatus);
         gifGrid = new GridLayout(this);
@@ -961,10 +1200,10 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (gifQueryView == null) return;
         if (gifQuery.length() == 0) {
             gifQueryView.setText("Search GIFs… e.g. cat, happy ▏");
-            gifQueryView.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
+            gifQueryView.setTextColor(theme().sub);
         } else {
             gifQueryView.setText(gifQuery.toString() + "▏");
-            gifQueryView.setTextColor(darkTheme() ? Color.WHITE : Color.BLACK);
+            gifQueryView.setTextColor(theme().text);
         }
     }
 
@@ -1055,7 +1294,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private void addGifCell(final String url, GridLayout grid, final TextView status) {
         final android.widget.ImageView iv = new android.widget.ImageView(this);
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        iv.setBackgroundColor(darkTheme() ? 0xFF262626 : 0xFFDDDDDD);
+        iv.setBackgroundColor(theme().card);
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
         lp.width = 0; lp.height = dp(84);
         lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
