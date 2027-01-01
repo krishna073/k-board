@@ -402,6 +402,18 @@ public class KeyboardView extends View {
         for (String s : labels) r.add(ch(s));
         return r;
     }
+    /** Short name on the v3.8 language button, per layout. */
+    String langButtonLabel() {
+        return mode == MODE_BN ? "🌐বাং"
+                : mode == MODE_AVRO ? "🌐অভ্র" : "🌐EN";
+    }
+    /** For tests: bottom-row language button label. */
+    public String debugLangButtonLabel() {
+        for (List<Key> row : rows)
+            for (Key k : row)
+                if (k.action == A_GLOBE) return k.label;
+        return null;
+    }
     private List<Key> bottomRow(String symLabel, String spaceLabel, String punct) {
         return bottomRow(symLabel, spaceLabel, punct, false);
     }
@@ -410,10 +422,13 @@ public class KeyboardView extends View {
         List<Key> r = new ArrayList<>();
         r.add(new Key(symLabel, A_SYM, 1.4f));
         r.add(ch(","));
-        r.add(new Key("☺\uFE0E", A_EMOJI, 1f));
-        // No extra globe key (v2.8, Gboard bottom row): layout
-        // switching stays on spacebar long-press and the menu.
-        r.add(new Key(spaceLabel, A_SPACE, cursorKey ? 3.6f : 4.25f));
+        // Language button (v3.8, Krishna's approved demo): where
+        // the bottom-row emoji key was, a globe + short name of
+        // the current layout; one tap cycles Bengali -> Avro ->
+        // English. Emoji stays on the toolbar. Spacebar
+        // long-press still cycles too.
+        r.add(new Key(langButtonLabel(), A_GLOBE, 1.35f));
+        r.add(new Key(spaceLabel, A_SPACE, cursorKey ? 3.25f : 3.9f));
         if (cursorKey) r.add(new Key("◂┆▸", A_CURSOR, 1f));
         r.add(ch(punct));
         r.add(new Key("←", A_ENTER, 1.4f));
@@ -891,7 +906,7 @@ public class KeyboardView extends View {
                 boolean special = k.action != A_CHAR;
                 boolean active = (k.action == A_SHIFT && (shifted || capsLock));
                 boolean bottomPill = k.action == A_SPACE || k.action == A_SYM
-                        || k.action == A_ENTER;
+                        || k.action == A_ENTER || k.action == A_GLOBE;
                 // English/Avro letters (v2.8, Gboard): shift and
                 // backspace match the letter keys, ?123 sits darker,
                 // enter is a round accent pill.
@@ -901,6 +916,9 @@ public class KeyboardView extends View {
                     keyPaint.setStyle(Paint.Style.FILL);
                     keyPaint.setColor(k == pressed ? theme.pressed
                             : active || accentEnter ? theme.accent
+                            // v3.8 demo: language button highlighted
+                            // in the theme accent-soft fill.
+                            : k.action == A_GLOBE ? theme.accentSoft
                             : enLetters && k.action == A_SYM
                                     ? theme.accentSoft
                             : enLetters ? keyColor
@@ -917,10 +935,12 @@ public class KeyboardView extends View {
                                     ? Math.min(sizeCorner, 140)
                                     : sizeCorner) / 100f);
                     canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
-                    if (keyBorders && k != pressed && !active) {
+                    if ((keyBorders || k.action == A_GLOBE)
+                            && k != pressed && !active) {
                         keyPaint.setStyle(Paint.Style.STROKE);
-                        keyPaint.setStrokeWidth(dp(1));
-                        keyPaint.setColor(theme.border);
+                        keyPaint.setStrokeWidth(dp(k.action == A_GLOBE ? 1.5f : 1));
+                        keyPaint.setColor(k.action == A_GLOBE
+                                ? theme.accent : theme.border);
                         canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
                         keyPaint.setStyle(Paint.Style.FILL);
                     }

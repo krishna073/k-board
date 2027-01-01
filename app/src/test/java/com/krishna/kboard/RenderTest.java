@@ -664,7 +664,7 @@ public class RenderTest {
                 "ট ঠ ড ঢ ণ ত থ দ ধ ন",
                 "প ফ ব ভ ম য র ল শ ষ",
                 "স হ ড় ঢ় য় ৎ ◌ং ক্ষ ◌্ ⌫",
-                "?১২৩ , ☺\uFE0E বাংলা ◂┆▸ । ←"), kv.debugRowLabels());
+                "?১২৩ , 🌐বাং বাংলা ◂┆▸ । ←"), kv.debugRowLabels());
         assertEquals("dim vowels + ং + ক্ষ",
                 "অ আ ই ঈ উ ঊ এ ঐ ও ঔ ং ক্ষ", kv.debugDimLabels());
         kv.setSuggestions(new ArrayList<String>());
@@ -1502,7 +1502,7 @@ public class RenderTest {
                 "q w e r t y u i o p",
                 "a s d f g h j k l ",
                 "⇧ z x c v b n m ⌫",
-                "?123 , ☺\uFE0E English . ←"), kv.debugRowLabels());
+                "?123 , 🌐EN English . ←"), kv.debugRowLabels());
         assertEquals("number hints", "1 2 3 4 5 6 7 8 9 0",
                 kv.debugRowSubs(0));
         kv.setSuggestions(new ArrayList<String>()); // toolbar, like Gboard shot
@@ -1535,7 +1535,7 @@ public class RenderTest {
         kv.layout(0, 0, w, kv.getMeasuredHeight());
         assertEquals("Avro height 288dp", 288,
                 Math.round(kv.getMeasuredHeight() / d));
-        assertEquals("?123 , ☺\uFE0E অভ্র । ←",
+        assertEquals("?123 , 🌐অভ্র অভ্র । ←",
                 kv.debugRowLabels().get(3));
         assertEquals("1 2 3 4 5 6 7 8 9 0", kv.debugRowSubs(0));
         kv.setSuggestions(new ArrayList<String>());
@@ -2197,5 +2197,101 @@ public class RenderTest {
         sound.setChecked(false);
         assertFalse(prefs.getBoolean("key_sound", true));
         prefs.edit().remove("key_sound").apply();
+    }
+
+    @Test public void languageButtonCyclesLayouts() throws Exception {
+        // v3.8: bottom-row language button (globe + short name)
+        // where the emoji key was; one tap cycles Bengali ->
+        // Avro -> English -> Bengali (service onGlobe does the
+        // same setMode, mirrored here).
+        final KeyboardView kv = new KeyboardView(
+                RuntimeEnvironment.getApplication());
+        kv.setMode(KeyboardView.MODE_BN);
+        kv.setListener(new KeyboardView.Listener() {
+            public void onChar(String t) {}
+            public void onDelete() {}
+            public void onSpace() {}
+            public void onEnter() {}
+            public void onGlobe() {
+                kv.setMode((kv.getMode() + 1) % 3);
+            }
+            public void onEmoji() {}
+            public void onClipboard() {}
+            public void onMenu() {}
+            public void onGif() {}
+            public void onSettings() {}
+            public void onVoice() {}
+            public void onSuggestion(String w) {}
+            public void onReplace(String o, String n) {}
+            public void onCursorMove(int d) {}
+            public void onPressFeedback() {}
+        });
+        kv.setSuggestions(new ArrayList<String>());
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        String[] labels = {"🌐বাং", "🌐অভ্র", "🌐EN", "🌐বাং"};
+        long t = 7000;
+        for (int i = 0; i < labels.length; i++) {
+            kv.measure(View.MeasureSpec.makeMeasureSpec(w,
+                    View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0,
+                            View.MeasureSpec.UNSPECIFIED));
+            kv.layout(0, 0, w, kv.getMeasuredHeight());
+            assertEquals("lang label " + i, labels[i],
+                    kv.debugLangButtonLabel());
+            // Find the button centre by hit-testing, then tap it.
+            float cx = -1, cy = -1;
+            for (float y = 200; y < 330 && cx < 0; y += 4)
+                for (float x = 60; x < 200; x += 4)
+                    if (labels[i].equals(kv.debugKeyLabelAt(x, y))) {
+                        cx = x; cy = y; break;
+                    }
+            assertTrue("lang button found " + i, cx > 0);
+            if (i == 0) renderView(kv, 412, "kboard-lang-button.png");
+            tapKey(kv, cx, cy, t + i * 400);
+            assertEquals("mode after tap " + i, (i + 1) % 3,
+                    kv.getMode());
+        }
+    }
+
+    @Test public void kitchenSixtyAndNewEmojiSection() throws Exception {
+        // v3.8: Emoji Kitchen grown 24 -> 60 emojis, catalogue-
+        // verified pairs; emoji panel shows a "New" section of
+        // latest Unicode emojis first (font-filtered).
+        assertEquals(60, Core.KITCHEN_EMOJIS.length);
+        assertEquals(1794, Core.kitchenMixablePairs());
+        assertNotNull("new pair mixes", Core.kitchenUrl(24, 24));
+        assertNotNull("new+old pair mixes", Core.kitchenUrl(59, 0));
+        assertEquals(Core.kitchenUrl(59, 0), Core.kitchenUrl(0, 59));
+
+        KBoardService svc = Robolectric.buildService(
+                KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        svc.kitchenFetchEnabled = false;
+        svc.onEmoji();
+        ShadowLooper.idleMainLooper();
+        // Robolectric's font reports no glyphs, so the New
+        // section may be filtered out here; on a real phone
+        // Paint.hasGlyph keeps whatever the font can draw.
+        assertTrue("new emoji candidates",
+                KBoardService.NEW_EMOJIS.length >= 24);
+        if (!svc.newEmojisShown().isEmpty()) {
+            assertTrue("New section first", findText(input, "New"));
+            assertTrue("regular grid after",
+                    findText(input, "All emojis"));
+        }
+        renderView(input, 412, "kboard-emoji-new.png");
+
+        // Kitchen: 60-cell grid scrolls, Send pinned visible.
+        svc.onEmojiKitchen();
+        ShadowLooper.idleMainLooper();
+        assertNotNull("send pinned", findButton(input, "Send"));
+        svc.selectKitchen(0);
+        svc.selectKitchen(59);
+        ShadowLooper.idleMainLooper();
+        assertEquals(59, svc.kitchenSecondIndex());
+        assertNotNull("new emoji pair url", svc.lastKitchenUrl);
+        assertNotNull("send still there", findButton(input, "Send"));
+        renderView(input, 412, "kboard-kitchen-60.png");
     }
 }

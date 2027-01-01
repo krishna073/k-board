@@ -5,6 +5,14 @@ phonetic, and English. Theme pack, small (~750 KB with dictionaries), no ads,
 no trackers. Since v3.7 the app icon is a teal circle with a white
 keyboard, a "K", and a small gold badge with the Bengali letter
 ক (adaptive icon, with a legacy icon for older Android).
+Since v3.8 the bottom row has a language button (globe +
+বাং / অভ্র / EN) that cycles Bengali, Avro and English in one
+tap; emoji lives on the toolbar. The emoji panel opens with a
+"New" section of the latest Unicode emojis the phone font can
+draw. Emoji Kitchen has 60 emojis (1794 of 1830 pairs mix,
+catalogue-checked) in a scrolling grid with Send pinned below.
+Voice typing uses online recognition with biasing hints
+(common names/places plus learned words) for accuracy.
 
 ![K Board Bengali layout](screenshot.png)
 ![Kar row](screenshot-kar.png)
@@ -218,7 +226,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 3.7 28` → `~/workspace/your_files/KBoard-3.7.apk`
+- Build: `./build-manual.sh 3.8 29` → `~/workspace/your_files/KBoard-3.8.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

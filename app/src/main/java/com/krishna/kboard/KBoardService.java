@@ -36,6 +36,10 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     // delete a wrong emoji (Krishna's screenshot, 1 Jan 2027).
     private LinearLayout panel;
     private LinearLayout panelHeaderHolder;
+    // v3.8: fixed footer below the scrolling panel content, so
+    // Emoji Kitchen's Send button stays visible while its
+    // 60-emoji grid scrolls.
+    private LinearLayout panelFooterHolder;
     private ScrollView panelScroll;
     private LinearLayout panelContent;
     private TextView panelTitle;
@@ -84,6 +88,26 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         "🏠","🕌","🛕","📱","💻","📚","✏️","💰","💎","👑","🎂","🎁","🎉","🎵","📷","👀",
         "🐶","🐱","🐦","🐟","🦋","🌹","🪔","🕉️","☪️","🇧🇩","🇮🇳","✅","❌","⏰","📍","💡"
     };
+
+    // v3.8: newest Unicode emojis first (Krishna: "new emojis
+    // should be on my keyboard before anyone else's"). Unicode
+    // 16.0 (2024) then 15.1/15.0 (2023/2022). Filtered at
+    // runtime with Paint.hasGlyph, so any the phone font cannot
+    // draw (tofu boxes) are simply not shown.
+    static final String[] NEW_EMOJIS = {
+        "🫩","🫆","🫟","🪉","🪏","🪾","🫜",
+        "🫨","🩷","🩵","🩶","🫎","🫏","🪽","🪿","🪼","🪻",
+        "🫛","🫚","🪭","🪮","🪇","🪈","🪯",
+        "🫠","🫡","🫥","🫢","🫣","🫦","🫧","🥹","🫶","🪩","🪫","🛝"
+    };
+    /** New emojis this phone's font can actually draw. */
+    java.util.List<String> newEmojisShown() {
+        android.graphics.Paint paint = new android.graphics.Paint();
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String e : NEW_EMOJIS)
+            if (paint.hasGlyph(e)) out.add(e);
+        return out;
+    }
 
     private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
 
@@ -308,6 +332,10 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 new LinearLayout.LayoutParams(-1, -2));
         panel.addView(panelScroll,
                 new LinearLayout.LayoutParams(-1, 0, 1f));
+        panelFooterHolder = new LinearLayout(this);
+        panelFooterHolder.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(panelFooterHolder,
+                new LinearLayout.LayoutParams(-1, -2));
         panel.setVisibility(View.GONE);
 
         keyboard = new KeyboardView(this);
@@ -749,6 +777,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         clipEditMode = false;
         clipMenuItem = null;
         exitGifMode();
+        if (panelFooterHolder != null) panelFooterHolder.removeAllViews();
         if (panel != null) panel.setVisibility(View.GONE);
         if (keyboard != null) keyboard.setVisibility(View.VISIBLE);
     }
@@ -861,6 +890,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             bar.addView(edit, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
         if (panel != null) panel.setBackgroundColor(t.bg);
+        if (panelFooterHolder != null) panelFooterHolder.removeAllViews();
         if (panelHeaderHolder != null) {
             panelHeaderHolder.removeAllViews();
             panelHeaderHolder.setBackgroundColor(t.bg);
@@ -979,6 +1009,43 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         kitchenRow.addView(kitchenBtn,
                 new LinearLayout.LayoutParams(dp(220), dp(42)));
         panelContent.addView(kitchenRow);
+        // v3.8: "New" section first — latest Unicode emojis the
+        // phone font can draw, then the regular grid below.
+        java.util.List<String> fresh = newEmojisShown();
+        if (!fresh.isEmpty()) {
+            TextView newLabel = new TextView(this);
+            newLabel.setText("New");
+            newLabel.setTextSize(14);
+            newLabel.setTextColor(theme().accent);
+            newLabel.setPadding(dp(12), dp(2), 0, 0);
+            panelContent.addView(newLabel);
+            GridLayout newGrid = new GridLayout(this);
+            newGrid.setColumnCount(8);
+            for (String e : fresh) {
+                TextView cell = new TextView(this);
+                cell.setText(e);
+                cell.setTextSize(26);
+                cell.setGravity(Gravity.CENTER);
+                cell.setPadding(0, dp(8), 0, dp(8));
+                cell.setOnClickListener(v -> {
+                    commitAvro();
+                    InputConnection c = ic();
+                    if (c != null) c.commitText(e, 1);
+                });
+                GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+                lp.width = 0; lp.height = -2;
+                lp.columnSpec = GridLayout.spec(
+                        GridLayout.UNDEFINED, 1f);
+                newGrid.addView(cell, lp);
+            }
+            panelContent.addView(newGrid);
+            TextView allLabel = new TextView(this);
+            allLabel.setText("All emojis");
+            allLabel.setTextSize(14);
+            allLabel.setTextColor(theme().sub);
+            allLabel.setPadding(dp(12), dp(6), 0, 0);
+            panelContent.addView(allLabel);
+        }
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(8);
         for (String e : EMOJIS) {
@@ -1002,9 +1069,11 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     // ---------- Emoji Kitchen (v2.8) ----------
-    // Pick two of 24 emojis; Google's published mix (if any) loads
-    // from gstatic and can be sent as a PNG sticker. Pair table and
-    // URLs live in Core (283 of 300 pairs mix). Images are cached
+    // Pick two of 60 emojis (v3.8, grown from 24); Google's
+    // published mix (if any) loads from gstatic and can be sent
+    // as a PNG sticker. Pair table and URLs live in Core
+    // (1794 of 1830 pairs mix). The grid scrolls; Send is pinned
+    // in the panel footer so it is always visible. Images are cached
     // in memory and on disk so a repeated pair is instant.
     private int kitchenFirst = 0;
     private int kitchenSecond = 1;
@@ -1149,7 +1218,13 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         LinearLayout.LayoutParams sendLp =
                 new LinearLayout.LayoutParams(-1, dp(40));
         sendLp.topMargin = dp(5);
-        panelContent.addView(send, sendLp);
+        sendLp.leftMargin = dp(10); sendLp.rightMargin = dp(10);
+        if (panelFooterHolder != null) {
+            panelFooterHolder.setBackgroundColor(t.bg);
+            panelFooterHolder.addView(send, sendLp);
+        } else {
+            panelContent.addView(send, sendLp);
+        }
 
         TextView note = new TextView(this);
         note.setText("Not every pair mixes. "
@@ -1157,8 +1232,9 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         note.setTextSize(10);
         note.setTextColor(t.sub);
         note.setGravity(Gravity.CENTER);
-        note.setPadding(0, dp(3), 0, 0);
-        panelContent.addView(note);
+        note.setPadding(0, dp(3), 0, dp(4));
+        if (panelFooterHolder != null) panelFooterHolder.addView(note);
+        else panelContent.addView(note);
         showPanel();
     }
 
@@ -1819,7 +1895,23 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,
                 Core.voiceLanguage(mode));
+        i.putExtra(android.speech.RecognizerIntent
+                .EXTRA_LANGUAGE_PREFERENCE, Core.voiceLanguage(mode));
         i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        // Accuracy (v3.8): online recognition (not offline-first,
+        // Krishna is online all day and the online model hears
+        // Bengali far better), several alternatives so the most
+        // confident one can be picked, and biasing hints with
+        // common names/places plus his most-learned words.
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,
+                false);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        try {
+            i.putStringArrayListExtra(
+                    "android.speech.extra.BIASING_STRINGS",
+                    new java.util.ArrayList<>(Core.voiceBiasWords(
+                            mode, userDict().counts())));
+        } catch (Exception ignored) {}
         // Keep listening through the 7-second window instead of
         // giving up after a short silence; partial results above
         // type live while Krishna speaks.
@@ -1888,12 +1980,25 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 public void onResults(android.os.Bundle results) {
                     java.util.ArrayList<String> list = results.getStringArrayList(
                             android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
-                    boolean has = list != null && !list.isEmpty()
-                            && !list.get(0).trim().isEmpty();
+                    float[] scores = results.getFloatArray(
+                            android.speech.SpeechRecognizer
+                                    .CONFIDENCE_SCORES);
+                    String best = Core.bestVoiceResult(list, scores);
+                    boolean has = best != null && !best.trim().isEmpty();
                     if (has) {
                         commitAvro();
                         InputConnection c = ic();
-                        if (c != null) c.commitText(list.get(0).trim() + " ", 1);
+                        if (c != null) {
+                            CharSequence before =
+                                    c.getTextBeforeCursor(2, 0);
+                            String b = before == null ? ""
+                                    : before.toString().trim();
+                            boolean sentenceStart = b.isEmpty()
+                                    || b.endsWith(".") || b.endsWith("!")
+                                    || b.endsWith("?") || b.endsWith("।");
+                            c.commitText(Core.cleanVoiceResult(
+                                    best, mode, sentenceStart) + " ", 1);
+                        }
                         updateSuggestions();
                     }
                     voiceRoundDone(voiceSession.onResult(has,

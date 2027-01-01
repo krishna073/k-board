@@ -650,10 +650,11 @@ public class TestMain {
         ok("alt caret math", contains(Core.alternatesFor("^"), "√")
                 && contains(Core.alternatesFor("^"), "π"));
 
-        // Emoji Kitchen (v2.8): 24 grid emojis, 283 of 300 pairs
+        // Emoji Kitchen (v2.8, grown v3.8): 60 grid emojis,
+        // 1794 of 1830 pairs
         // mix, exact gstatic URLs, order does not matter.
-        ok("kitchen grid 24", Core.KITCHEN_EMOJIS.length == 24);
-        ok("kitchen mixable 283", Core.kitchenMixablePairs() == 283);
+        ok("kitchen grid 60", Core.KITCHEN_EMOJIS.length == 60);
+        ok("kitchen mixable 1794", Core.kitchenMixablePairs() == 1794);
         eq("kitchen grin+heart url",
                 "https://www.gstatic.com/android/keyboard/emojikitchen/"
                 + "20250130/u2764-ufe0f/u2764-ufe0f_u1f600.png",
@@ -663,13 +664,44 @@ public class TestMain {
         ok("kitchen fire+fire mixes", Core.kitchenUrl(2, 2) != null);
         ok("kitchen heart+cake no mix", Core.kitchenUrl(1, 17) == null);
         ok("kitchen thumbs self no mix", Core.kitchenUrl(12, 12) == null);
-        ok("kitchen out of range", Core.kitchenUrl(0, 24) == null
+        ok("kitchen out of range", Core.kitchenUrl(0, 60) == null
                 && Core.kitchenUrl(-1, 0) == null);
         int mixCount = 0;
-        for (int i = 0; i < 24; i++)
-            for (int j = i; j < 24; j++)
+        for (int i = 0; i < 60; i++)
+            for (int j = i; j < 60; j++)
                 if (Core.kitchenUrl(i, j) != null) mixCount++;
-        ok("kitchen pair recount", mixCount == 283);
+        ok("kitchen pair recount", mixCount == 1794);
+
+        // Voice accuracy (v3.8): bias words, best result, cleanup.
+        java.util.Map<String, Integer> learned =
+                new java.util.LinkedHashMap<>();
+        learned.put("বন্ধু", 9); learned.put("খাগড়াছড়ি", 5);
+        learned.put("x", 99);
+        java.util.List<String> bias = Core.voiceBiasWords(0, learned);
+        ok("voice bias has place", bias.contains("খাগড়াছড়ি"));
+        ok("voice bias has learned", bias.contains("বন্ধু"));
+        ok("voice bias dedup", bias.indexOf("খাগড়াছড়ি")
+                == bias.lastIndexOf("খাগড়াছড়ি"));
+        ok("voice bias skips tiny", !bias.contains("x"));
+        ok("voice bias en", Core.voiceBiasWords(2, null)
+                .contains("Khagrachari"));
+        eq("voice language bn", "bn-BD", Core.voiceLanguage(0));
+        eq("voice language avro", "bn-BD", Core.voiceLanguage(1));
+        eq("voice language en", "en-US", Core.voiceLanguage(2));
+        eq("voice best by score", "second",
+                Core.bestVoiceResult(
+                    java.util.Arrays.asList("first", "second"),
+                    new float[]{0.4f, 0.9f}));
+        eq("voice best first no scores", "first",
+                Core.bestVoiceResult(
+                    java.util.Arrays.asList("", "first", "second"),
+                    null));
+        eq("voice clean spaces", "hello world.",
+                Core.cleanVoiceResult("  hello   world . ", 2, false));
+        eq("voice clean capital", "Hello world",
+                Core.cleanVoiceResult("hello world", 2, true));
+        eq("voice clean bn", "কেমন আছো।",
+                Core.cleanVoiceResult("কেমন  আছো ।", 0, true));
 
         System.out.println("JVM harness: " + pass + " passed, " + fail + " failed"
                 + " (bn words=" + Words.BENGALI.length

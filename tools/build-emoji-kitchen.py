@@ -15,9 +15,16 @@ import itertools
 import json
 import urllib.request
 
-GRID = ["😀", "❤️", "🔥", "⭐", "😂", "🥰", "😎", "🤔",
+GRID = [
+        "😀", "❤️", "🔥", "⭐", "😂", "🥰", "😎", "🤔",
         "😴", "🥳", "😭", "🤯", "👍", "🥺", "😍", "🦋",
-        "🌸", "🍰", "🐱", "🐶", "💯", "🍓", "🌈", "⚡"]
+        "🌸", "🍰", "🐱", "🐶", "💯", "🍓", "🌈", "⚡",
+        "😁", "🤣", "😊", "🙃", "😉", "😜", "🤪", "🤗",
+        "🤭", "🫢", "🫣", "🤫", "🙄", "😬", "😷", "🥵",
+        "🥶", "🤠", "😈", "👻", "💀", "🎃", "🤖", "💙",
+        "🩷", "🩵", "🎂", "🍕", "🌹", "🐸", "🦄", "👑",
+        "💎", "🫠", "🫡", "🥹"
+]
 # Note: five emojis from the approved demo (party popper, moon, sun,
 # sparkles, music note) have no Emoji Kitchen combinations at all in
 # Google's catalogue, so they were swapped for pleading face,
@@ -68,12 +75,13 @@ def main():
         return "-".join("u" + p for p in e.split("-"))
 
     entries = []
-    for i, j in itertools.combinations_with_replacement(range(24), 2):
+    for i, j in itertools.combinations_with_replacement(range(len(GRID)), 2):
         c = mix(GRID[i], GRID[j])
         if c:
             path = f"{c[2]}/{part(c[0])}/{part(c[0])}_{part(c[1])}.png"
             entries.append(f'"{i},{j},{path}"')
-    print(f"// {len(entries)} of 300 pairs mix")
+    total=len(GRID)*(len(GRID)+1)//2
+    print(f"// {len(entries)} of {total} pairs mix")
     for n in range(0, len(entries), 3):
         print("        " + ", ".join(entries[n:n + 3]) + ",")
 
