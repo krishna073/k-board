@@ -13,6 +13,9 @@ draw. Emoji Kitchen has 60 emojis (1794 of 1830 pairs mix,
 catalogue-checked) in a scrolling grid with Send pinned below.
 Voice typing uses online recognition with biasing hints
 (common names/places plus learned words) for accuracy.
+Since v3.9 Settings is six accordion cards (Typing, Look,
+Size, Clipboard, Privacy, Update), one open at a time, with
+compact get-started chips at the top — no more long scroll.
 
 ![K Board Bengali layout](screenshot.png)
 ![Kar row](screenshot-kar.png)
@@ -226,7 +229,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 3.8 29` → `~/workspace/your_files/KBoard-3.8.apk`
+- Build: `./build-manual.sh 3.9 30` → `~/workspace/your_files/KBoard-3.9.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

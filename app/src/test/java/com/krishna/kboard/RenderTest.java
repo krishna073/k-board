@@ -59,6 +59,10 @@ public class RenderTest {
         decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
         decor.layout(0, 0, 412 * 3, 915 * 3);
+        a.openSettingsCard(2); // Size card
+        decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 412 * 3, 915 * 3);
         a.settingsScroll().scrollTo(0, a.sizeSectionTitle().getTop());
         ShadowLooper.idleMainLooper();
         a.showPreviewBriefly();
@@ -1243,19 +1247,24 @@ public class RenderTest {
         View decor = a.getWindow().getDecorView();
         for (String label : new String[]{
                 "K • BOARD", "Bengali • Avro • English keyboard",
-                "Get started in three steps", "Enable keyboard",
-                "Turn on K Board in phone settings", "Select K Board",
-                "K Board will appear when you type", "Try it out",
+                "1  Enable", "2  Select", "3  Try it out",
                 "Your typing never leaves your phone.",
-                "Settings", "Default layout", "Bengali", "Avro phonetic",
-                "Typing", "Autocorrect",
-                "Look and feel", "Theme", "Midnight Gold", "Dark Glass Teal",
-                "Classic Dark", "Light", "Vibration on key press",
-                "Key borders", "Touch sensitivity: Low — High",
-                "Privacy", "Learn from typing",
+                "Settings", "Typing", "Layout, autocorrect, sensitivity",
+                "Default layout", "Bengali", "Avro phonetic", "English",
+                "Autocorrect", "Touch sensitivity: Low — High",
+                "Look", "Theme, borders, sound", "Theme",
+                "Midnight Gold", "Dark Glass Teal",
+                "Classic Dark", "Light", "Key borders",
+                "Vibration on key press", "Key press sound",
+                "Size", "Keyboard height, letters", "Keyboard size",
+                "Keyboard height", "Key spacing", "Letter size",
+                "Spacebar width", "Key corner roundness", "Reset size",
+                "Clipboard", "Keep copied items for:",
+                "Privacy", "Learning, delete data", "Learn from typing",
                 "Delete learned words and data",
                 "K Board never sends your typing anywhere.",
-                "Update", "Check for updates"}) {
+                "Update", "Check for updates",
+                "Tap a section to open it."}) {
             assertTrue("missing label: " + label, findText(decor, label));
         }
         // Test box present with English hint.
@@ -1264,7 +1273,7 @@ public class RenderTest {
         assertEquals("Type here to test...", testBox.getHint().toString());
 
         // Step 1 button opens system input-method settings.
-        android.widget.Button enable = findButton(decor, "Enable keyboard");
+        android.widget.Button enable = findButton(decor, "1  Enable");
         assertNotNull(enable);
         enable.performClick();
         android.content.Intent started =
@@ -1274,7 +1283,7 @@ public class RenderTest {
                 started.getAction());
 
         // Step 2 button reaches the input-method picker call.
-        android.widget.Button select = findButton(decor, "Select K Board");
+        android.widget.Button select = findButton(decor, "2  Select");
         assertNotNull(select);
         int before = a.pickerRequests;
         select.performClick();
@@ -1293,11 +1302,14 @@ public class RenderTest {
 
         // Ticks show only for finished steps.
         a.refreshStepState(true, false);
-        assertEquals(1, countText(decor, "✓"));
+        assertNotNull(findButton(decor, "1  Enable ✓"));
+        assertNotNull(findButton(decor, "2  Select"));
         a.refreshStepState(true, true);
-        assertEquals(2, countText(decor, "✓"));
+        assertNotNull(findButton(decor, "1  Enable ✓"));
+        assertNotNull(findButton(decor, "2  Select ✓"));
         a.refreshStepState(false, false);
-        assertEquals(0, countText(decor, "✓"));
+        assertNotNull(findButton(decor, "1  Enable"));
+        assertNotNull(findButton(decor, "2  Select"));
 
         // Render first screen for visual check against design B.
         decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
@@ -1957,6 +1969,40 @@ public class RenderTest {
         assertEquals(View.VISIBLE, kv.getVisibility());
     }
 
+
+    /** v3.9: Settings is six accordion cards, one open at a
+     *  time, every earlier option still present. */
+    @Test public void settingsAccordionCards() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper();
+        assertEquals(6, a.settingsCardCount());
+        assertEquals("Typing open first", 0, a.openCardIndex());
+        assertEquals(View.VISIBLE, a.settingsCardBody(0).getVisibility());
+        for (int i = 1; i < 6; i++)
+            assertEquals("card " + i + " closed", View.GONE,
+                    a.settingsCardBody(i).getVisibility());
+        a.openSettingsCard(3); // Clipboard
+        assertEquals(3, a.openCardIndex());
+        assertEquals(View.GONE, a.settingsCardBody(0).getVisibility());
+        assertEquals(View.VISIBLE, a.settingsCardBody(3).getVisibility());
+        a.openSettingsCard(3); // tap again closes
+        assertEquals(-1, a.openCardIndex());
+        assertEquals(View.GONE, a.settingsCardBody(3).getVisibility());
+        // Render the folded page for visual check against demo A.
+        a.openSettingsCard(0);
+        View decor = a.getWindow().getDecorView();
+        decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 412 * 3, 915 * 3);
+        Bitmap bmp = Bitmap.createBitmap(412 * 3, 915 * 3, Bitmap.Config.ARGB_8888);
+        decor.draw(new Canvas(bmp));
+        try (FileOutputStream fos = new FileOutputStream(
+                new File(OUT + "kboard-settings-cards.png"))) {
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
+        }
+        System.out.println("RENDER kboard-settings-cards.png");
+    }
+
     /** v3.1: Settings live preview pinned below the scroll;
      *  dragging a Keyboard size slider and changing the theme
      *  update the preview immediately. */
@@ -1978,6 +2024,7 @@ public class RenderTest {
         KeyboardView preview = a.previewKeyboard();
         assertNotNull("preview keyboard", preview);
         assertNotNull("preview holder", a.previewHolder());
+        a.openSettingsCard(2); // Size card open for the section
         // v3.5: scrolling never raises the preview — not at the
         // top, not at the Keyboard size section, not past it.
         decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),

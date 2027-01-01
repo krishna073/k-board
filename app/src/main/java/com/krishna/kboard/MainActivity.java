@@ -45,8 +45,15 @@ public class MainActivity extends Activity {
     static final int INK = 0xFF111111;
     static final int GREY = 0xFF777777;
 
-    private TextView tick1;
-    private TextView tick2;
+    private Button chipEnable;
+    private Button chipSelect;
+    // Settings accordion cards (v3.9): one open at a time.
+    private final java.util.List<LinearLayout> cardBodies = new ArrayList<>();
+    private final java.util.List<TextView> cardChevrons = new ArrayList<>();
+    private final java.util.List<TextView> cardDots = new ArrayList<>();
+    private final java.util.List<TextView> cardSummaries = new ArrayList<>();
+    private TextView clipboardSummary;
+    private int openCard = -1;
     // Live keyboard preview (v3.1), pinned under the settings
     // scroll so size changes are visible while dragging.
     // v3.5: it rises only while a Keyboard size slider is being
@@ -148,7 +155,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         settingsRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(40), dp(64), dp(40), dp(40));
+        root.setPadding(dp(24), dp(40), dp(24), dp(32));
         scroll.addView(root);
 
         // Live preview (v3.1): Krishna asked to watch the keyboard
@@ -171,34 +178,37 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(-1, -2));
         previewHolder.setVisibility(android.view.View.GONE);
 
-        // ----- onboarding (design B) -----
-        root.addView(text("K • BOARD", 42, INK, true));
-        root.addView(text("Bengali • Avro • English keyboard", 16, GREY, false),
-                lp(-1, -2, 8));
+        // ----- onboarding, compact (v3.9, demo A) -----
+        android.text.SpannableString logo =
+                new android.text.SpannableString("K • BOARD");
+        logo.setSpan(new android.text.style.ForegroundColorSpan(TEAL),
+                0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView logoView = text("", 30, INK, true);
+        logoView.setText(logo);
+        root.addView(logoView);
+        root.addView(text("Bengali • Avro • English keyboard", 14, GREY, false),
+                lp(-1, -2, 4));
         // Time-of-day greeting (v3.0), phone clock, no name.
         root.addView(text(Core.greetingForHour(
                 java.util.Calendar.getInstance()
-                        .get(java.util.Calendar.HOUR_OF_DAY)) + " 👋",
-                18, TEAL, true), lp(-1, -2, 14));
+                        .get(java.util.Calendar.HOUR_OF_DAY)),
+                34, INK, true), lp(-1, -2, 16));
         android.view.View rule = new android.view.View(this);
         rule.setBackgroundColor(TEAL);
-        root.addView(rule, lp(dp(36), dp(4), 22));
-        root.addView(text("Get started in three steps", 19, INK, false),
-                lp(-1, -2, 26));
+        root.addView(rule, lp(dp(36), dp(4), 10));
 
-        Button enable = pillButton("Enable keyboard", true);
-        enable.setOnClickListener(v -> openInputMethodSettings());
-        TextView[] t1 = new TextView[1];
-        root.addView(step("1", "Enable keyboard",
-                "Turn on K Board in phone settings", enable, t1), lp(-1, -2, 44));
-        tick1 = t1[0];
-
-        Button select = pillButton("Select K Board", false);
-        select.setOnClickListener(v -> openInputMethodPicker());
-        TextView[] t2 = new TextView[1];
-        root.addView(step("2", "Select K Board",
-                "K Board will appear when you type", select, t2), lp(-1, -2, 40));
-        tick2 = t2[0];
+        // Three small step chips; 1 and 2 act, 3 opens the test box.
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chipEnable = stepChip("1  Enable");
+        chipEnable.setOnClickListener(v -> openInputMethodSettings());
+        chipSelect = stepChip("2  Select");
+        chipSelect.setOnClickListener(v -> openInputMethodPicker());
+        Button chipTry = stepChip("3  Try it out");
+        chips.addView(chipEnable, chipLp());
+        chips.addView(chipSelect, chipLp());
+        chips.addView(chipTry, chipLp());
+        root.addView(chips, lp(-1, -2, 22));
 
         EditText test = new EditText(this);
         test.setHint("Type here to test...");
@@ -213,18 +223,28 @@ public class MainActivity extends Activity {
         box.setColor(0xFFF7F7F7);
         box.setStroke(dp(1), 0xFFDDDDDD);
         test.setBackground(box);
-        root.addView(step("3", "Try it out", null, test, null), lp(-1, -2, 40));
+        test.setVisibility(android.view.View.GONE);
+        chipTry.setOnClickListener(v -> {
+            boolean show = test.getVisibility() != android.view.View.VISIBLE;
+            test.setVisibility(show ? android.view.View.VISIBLE
+                    : android.view.View.GONE);
+            if (show) test.requestFocus();
+        });
+        root.addView(test, lp(-1, -2, 14));
+        root.addView(text("🔒  Your typing never leaves your phone.", 13, GREY, false),
+                lp(-1, -2, 16));
 
-        root.addView(text("🔒  Your typing never leaves your phone.", 14, GREY, false),
-                lp(-1, -2, 36));
+        // ----- settings as accordion cards (v3.9, demo A) -----
+        // Six cards, one open at a time, so the whole page fits
+        // about one screen. Every earlier option lives in a card;
+        // nothing was dropped and values are unchanged.
+        root.addView(text("Settings", 24, INK, true), lp(-1, -2, 26));
+        cardBodies.clear(); cardChevrons.clear(); cardDots.clear();
 
-        // ----- settings (English, same options/values as before) -----
-        android.view.View divider = new android.view.View(this);
-        divider.setBackgroundColor(0xFFE5E5E5);
-        root.addView(divider, lp(-1, dp(1), 48));
-        root.addView(text("Settings", 24, INK, true), lp(-1, -2, 28));
-
-        root.addView(text("Default layout", 17, INK, true), lp(-1, -2, 20));
+        // Typing: default layout, autocorrect, touch sensitivity.
+        LinearLayout typing = settingsCard(root, "Typing",
+                "Layout, autocorrect, sensitivity");
+        typing.addView(text("Default layout", 16, INK, true), lp(-1, -2, 6));
         RadioGroup group = new RadioGroup(this);
         String[] names = {"Bengali", "Avro phonetic", "English"};
         for (int i = 0; i < names.length; i++) {
@@ -241,17 +261,33 @@ public class MainActivity extends Activity {
             prefs().edit().putInt("layout", id - 100).apply();
             refreshPreview();
         });
-        root.addView(group, lp(-1, -2, 6));
-
-        root.addView(text("Typing", 17, INK, true), lp(-1, -2, 24));
-        root.addView(settingSwitch("Autocorrect", "autocorrect", true),
-                lp(-1, -2, 8));
-        root.addView(text("Fixes clear spelling mistakes when you press "
+        typing.addView(group, lp(-1, -2, 2));
+        typing.addView(settingSwitch("Autocorrect", "autocorrect", true),
+                lp(-1, -2, 10));
+        typing.addView(text("Fixes clear spelling mistakes when you press "
                 + "space. Backspace right after a fix brings your word back.",
-                13, GREY, false), lp(-1, -2, 4));
+                13, GREY, false), lp(-1, -2, 2));
+        typing.addView(text("Touch sensitivity: Low — High", 16, INK, false),
+                lp(-1, -2, 16));
+        SeekBar sensitivity = new SeekBar(this);
+        sensitivity.setMax(4);
+        sensitivity.setProgressTintList(ColorStateList.valueOf(TEAL));
+        sensitivity.setThumbTintList(ColorStateList.valueOf(TEAL));
+        sensitivity.setProgress(Core.clampSensitivity(
+                prefs().getInt("touch_sensitivity", 4)) - 1);
+        sensitivity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                prefs().edit().putInt("touch_sensitivity", progress + 1).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        typing.addView(sensitivity, lp(-1, -2, 4));
 
-        root.addView(text("Look and feel", 17, INK, true), lp(-1, -2, 24));
-        root.addView(text("Theme", 16, INK, false), lp(-1, -2, 12));
+        // Look: theme, borders, vibration, sound.
+        LinearLayout look = settingsCard(root, "Look",
+                "Theme, borders, sound");
+        look.addView(text("Theme", 16, INK, true), lp(-1, -2, 6));
         RadioGroup themeGroup = new RadioGroup(this);
         Core.Theme currentTheme = Core.themeById(
                 prefs().getString("theme", null),
@@ -272,37 +308,22 @@ public class MainActivity extends Activity {
                     .putBoolean("dark", chosen.dark).apply();
             refreshPreview();
         });
-        root.addView(themeGroup, lp(-1, -2, 4));
-        root.addView(text("The theme recolours the whole keyboard: "
+        look.addView(themeGroup, lp(-1, -2, 2));
+        look.addView(text("The theme recolours the whole keyboard: "
                 + "keys, toolbar and panels.", 13, GREY, false),
+                lp(-1, -2, 2));
+        look.addView(settingSwitch("Key borders", "key_borders", true),
+                lp(-1, -2, 8));
+        look.addView(settingSwitch("Vibration on key press", "haptics", true),
                 lp(-1, -2, 4));
-        root.addView(settingSwitch("Vibration on key press", "haptics", true),
+        look.addView(settingSwitch("Key press sound", "key_sound", true),
                 lp(-1, -2, 4));
-        root.addView(settingSwitch("Key press sound", "key_sound", true),
-                lp(-1, -2, 4));
-        root.addView(settingSwitch("Key borders", "key_borders", true), lp(-1, -2, 4));
-        root.addView(text("Touch sensitivity: Low — High", 16, INK, false),
-                lp(-1, -2, 16));
-        SeekBar sensitivity = new SeekBar(this);
-        sensitivity.setMax(4);
-        sensitivity.setProgressTintList(ColorStateList.valueOf(TEAL));
-        sensitivity.setThumbTintList(ColorStateList.valueOf(TEAL));
-        sensitivity.setProgress(Core.clampSensitivity(
-                prefs().getInt("touch_sensitivity", 4)) - 1);
-        sensitivity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                prefs().edit().putInt("touch_sensitivity", progress + 1).apply();
-            }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
-        });
-        root.addView(sensitivity, lp(-1, -2, 6));
 
-        // Keyboard size (v3.0): Krishna tunes the board himself.
-        // Percent sliders, 100 = Gboard-proportioned default; the
-        // keyboard picks them up next time it opens.
-        sizeSectionTitle = text("Keyboard size", 17, INK, true);
-        root.addView(sizeSectionTitle, lp(-1, -2, 24));
+        // Size: keyboard size sliders + reset + drag-only preview.
+        LinearLayout size = settingsCard(root, "Size",
+                "Keyboard height, letters");
+        sizeSectionTitle = text("Keyboard size", 16, INK, true);
+        size.addView(sizeSectionTitle, lp(-1, -2, 6));
         final java.util.List<SeekBar> sizeBars = new ArrayList<>();
         final int[][] sizeRanges = new int[5][];
         String[][] sizeDefs = {
@@ -314,10 +335,10 @@ public class MainActivity extends Activity {
         int[][] ranges = {{70, 130}, {0, 200}, {70, 140}, {60, 160}, {0, 200}};
         for (int i = 0; i < sizeDefs.length; i++) {
             sizeRanges[i] = ranges[i];
-            root.addView(text(sizeDefs[i][0], 16, INK, false), lp(-1, -2, 12));
+            size.addView(text(sizeDefs[i][0], 16, INK, false), lp(-1, -2, 10));
             SeekBar bar = sizeSlider(sizeDefs[i][1], ranges[i][0], ranges[i][1]);
             sizeBars.add(bar);
-            root.addView(bar, lp(-1, -2, 2));
+            size.addView(bar, lp(-1, -2, 2));
         }
         Button resetSize = pillButton("Reset size", false);
         resetSize.setOnClickListener(v -> {
@@ -329,65 +350,79 @@ public class MainActivity extends Activity {
             showPreviewBriefly();
             toast("Keyboard size reset.");
         });
-        root.addView(resetSize, lp(-1, -2, 14));
+        size.addView(resetSize, lp(-1, -2, 12));
         sizeSectionEnd = text("Drag a slider and the live preview "
                 + "appears below. Reset size brings back the default.",
                 13, GREY, false);
-        root.addView(sizeSectionEnd, lp(-1, -2, 4));
+        size.addView(sizeSectionEnd, lp(-1, -2, 4));
 
-        root.addView(text("Clipboard", 17, INK, true), lp(-1, -2, 24));
+        // Clipboard: retention 1-24 hours, pinned never expire.
+        int keepHours0 = Math.max(1, Math.min(24,
+                prefs().getInt("clip_keep_hours", 24)));
+        LinearLayout clipboard = settingsCard(root, "Clipboard",
+                "Keep copies " + keepHours0
+                        + (keepHours0 == 1 ? " hour" : " hours"));
+        clipboardSummary = cardSummaries.get(cardSummaries.size() - 1);
         final TextView keepLabel = text("", 16, INK, false);
-        root.addView(keepLabel, lp(-1, -2, 12));
+        clipboard.addView(keepLabel, lp(-1, -2, 6));
         SeekBar keepBar = new SeekBar(this);
         keepBar.setMax(23);
         keepBar.setProgressTintList(ColorStateList.valueOf(TEAL));
         keepBar.setThumbTintList(ColorStateList.valueOf(TEAL));
-        int keepHours = Math.max(1, Math.min(24,
-                prefs().getInt("clip_keep_hours", 24)));
-        keepBar.setProgress(keepHours - 1);
-        keepLabel.setText("Keep copied items for: " + keepHours
-                + (keepHours == 1 ? " hour" : " hours"));
+        keepBar.setProgress(keepHours0 - 1);
+        keepLabel.setText("Keep copied items for: " + keepHours0
+                + (keepHours0 == 1 ? " hour" : " hours"));
         keepBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar b, int progress, boolean fromUser) {
                 int h = progress + 1;
-                keepLabel.setText("Keep copied items for: " + h
-                        + (h == 1 ? " hour" : " hours"));
+                String unit = h == 1 ? " hour" : " hours";
+                keepLabel.setText("Keep copied items for: " + h + unit);
+                if (clipboardSummary != null)
+                    clipboardSummary.setText("Keep copies " + h + unit);
                 if (fromUser)
                     prefs().edit().putInt("clip_keep_hours", h).apply();
             }
             @Override public void onStartTrackingTouch(SeekBar b) {}
             @Override public void onStopTrackingTouch(SeekBar b) {}
         });
-        root.addView(keepBar, lp(-1, -2, 2));
-        root.addView(text("Recent copied items older than this are "
+        clipboard.addView(keepBar, lp(-1, -2, 2));
+        clipboard.addView(text("Recent copied items older than this are "
                 + "deleted by themselves. Pinned items are never "
                 + "deleted.", 13, GREY, false), lp(-1, -2, 4));
 
-        root.addView(text("Privacy", 17, INK, true), lp(-1, -2, 24));
-        root.addView(settingSwitch("Learn from typing",
-                "learn_from_typing", true), lp(-1, -2, 8));
-        root.addView(text("Learns the words you type so suggestions "
+        // Privacy: learning toggle + delete learned data.
+        LinearLayout privacy = settingsCard(root, "Privacy",
+                "Learning, delete data");
+        privacy.addView(settingSwitch("Learn from typing",
+                "learn_from_typing", true), lp(-1, -2, 6));
+        privacy.addView(text("Learns the words you type so suggestions "
                 + "match you. Turning this off stops new learning; "
                 + "words already learned stay until you delete them.",
-                13, GREY, false), lp(-1, -2, 4));
+                13, GREY, false), lp(-1, -2, 2));
         Button deleteData = pillButton(
                 "Delete learned words and data", false);
         deleteData.setTextColor(0xFFC62828);
         deleteData.setOnClickListener(v -> deleteLearnedData());
-        root.addView(deleteData, lp(-1, -2, 14));
-        root.addView(text("Deletes learned words, learned word pairs "
+        privacy.addView(deleteData, lp(-1, -2, 12));
+        privacy.addView(text("Deletes learned words, learned word pairs "
                 + "and clipboard history. Pinned clips are kept.",
                 13, GREY, false), lp(-1, -2, 6));
-        root.addView(text("K Board never sends your typing anywhere.",
-                14, INK, false), lp(-1, -2, 14));
+        privacy.addView(text("K Board never sends your typing anywhere.",
+                14, INK, false), lp(-1, -2, 12));
 
-        root.addView(text("Update", 17, INK, true), lp(-1, -2, 24));
+        // Update: check button + version.
+        LinearLayout updateCard = settingsCard(root, "Update",
+                "Version " + Version.NAME + " · Check now");
         Button update = pillButton("Check for updates", true);
         update.setOnClickListener(v -> checkUpdate(true));
-        root.addView(update, lp(-1, -2, 12));
-        root.addView(text("Version " + Version.NAME
+        updateCard.addView(update, lp(-1, -2, 6));
+        updateCard.addView(text("Version " + Version.NAME
                 + " · Internet is only used for updates, GIF search and voice typing.",
-                13, GREY, false), lp(-1, -2, 14));
+                13, GREY, false), lp(-1, -2, 10));
+
+        root.addView(text("Tap a section to open it.", 13, GREY, false),
+                lp(-1, -2, 16));
+        openSettingsCard(0);
 
         // Do not auto-focus the test box: the keyboard should only
         // appear when the user taps it (step 3), not on app open.
@@ -413,6 +448,90 @@ public class MainActivity extends Activity {
         }
         checkUpdate(false);
     }
+
+
+    private LinearLayout.LayoutParams chipLp() {
+        LinearLayout.LayoutParams p =
+                new LinearLayout.LayoutParams(0, -2, 1f);
+        p.rightMargin = dp(8);
+        return p;
+    }
+
+    /** Small onboarding chip (v3.9): light teal pill, demo A. */
+    private Button stepChip(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setTextColor(TEAL);
+        b.setBackground(pill(0xFFE3F2F3, 0, 0));
+        b.setMinHeight(dp(44));
+        b.setMinimumHeight(dp(44));
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    /** One settings card (v3.9): header with dot, title, summary
+     *  and chevron; tapping opens this card and closes the rest.
+     *  Returns the body to fill with the section's options. */
+    private LinearLayout settingsCard(LinearLayout root, String title,
+                                      String summary) {
+        final int index = cardBodies.size();
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(dp(18));
+        bg.setColor(Color.WHITE);
+        bg.setStroke(dp(1), 0xFFDDDDDD);
+        card.setBackground(bg);
+        card.setPadding(dp(18), dp(14), dp(18), dp(14));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView dot = text("●", 14, 0xFFBFDCDC, false);
+        dot.setLayoutParams(new LinearLayout.LayoutParams(dp(26), -2));
+        header.addView(dot);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(text(title, 19, INK, true));
+        TextView sum = text(summary, 13, GREY, false);
+        col.addView(sum);
+        header.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView chevron = text("›", 22, GREY, false);
+        header.addView(chevron);
+        header.setOnClickListener(v -> openSettingsCard(index));
+        card.addView(header);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setVisibility(android.view.View.GONE);
+        card.addView(body, lp(-1, -2, 8));
+
+        cardBodies.add(body);
+        cardChevrons.add(chevron);
+        cardDots.add(dot);
+        cardSummaries.add(sum);
+        root.addView(card, lp(-1, -2, 12));
+        return body;
+    }
+
+    /** Open one settings card, close the others (v3.9). Tapping
+     *  the open card's header again closes it. */
+    void openSettingsCard(int index) {
+        openCard = (index == openCard) ? -1 : index;
+        for (int i = 0; i < cardBodies.size(); i++) {
+            boolean open = i == openCard;
+            cardBodies.get(i).setVisibility(open
+                    ? android.view.View.VISIBLE : android.view.View.GONE);
+            cardChevrons.get(i).setText(open ? "⌄" : "›");
+            cardDots.get(i).setTextColor(open ? TEAL : 0xFFBFDCDC);
+        }
+    }
+    int openCardIndex() { return openCard; }
+    int settingsCardCount() { return cardBodies.size(); }
+    LinearLayout settingsCardBody(int i) { return cardBodies.get(i); }
 
     /** Live preview (v3.1): mirror the saved layout, theme, key
      *  borders and Keyboard size percents in the pinned preview
@@ -553,8 +672,10 @@ public class MainActivity extends Activity {
     }
 
     void refreshStepState(boolean enabled, boolean selected) {
-        if (tick1 != null) tick1.setText(enabled ? "✓" : "");
-        if (tick2 != null) tick2.setText(selected ? "✓" : "");
+        if (chipEnable != null)
+            chipEnable.setText(enabled ? "1  Enable ✓" : "1  Enable");
+        if (chipSelect != null)
+            chipSelect.setText(selected ? "2  Select ✓" : "2  Select");
     }
 
     private void refreshStepStateFromSystem() {
