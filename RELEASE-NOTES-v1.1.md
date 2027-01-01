@@ -1,8 +1,7 @@
 # K Board 1.1
 
-- বাংলা লেআউট এখন হুবহু Gboard-এর মতো: সব ব্যঞ্জন সামনে (শ ষ স হ ড় ঢ় য় ৎ ং ঃ ক্ষ), shift লাগে না।
-- ব্যঞ্জন চাপলেই উপরে কার-এর সারি: ক কা কি কী কু কূ কে কৈ কো কৌ (কৃ = কু চেপে ধরো)।
-- নিচে ⇤⇥ কার্সর বাটন; লেআউট বদল স্পেসবার চেপে ধরে।
-- Auto-update: সেটিংস অ্যাপ খুললেই নতুন সংস্করণ আছে কিনা দেখবে, "আপডেট দেখো" বাটনও আছে।
-  কিবোর্ড নিজে কখনো ইন্টারনেটে যায় না; শেষ সংস্করণে পুরোপুরি অফলাইন হবে।
-- অভ্র ফোনেটিক ও English আগের মতোই। সাজেশন, ইমোজি, ক্লিপবোর্ড আছে।
+- Bengali layout now matches Gboard exactly: every consonant visible, no shift needed.
+- Tap a consonant and the top row becomes its kar (vowel-sign) forms; tap the one you want.
+- Cursor key on the bottom row; long-press the spacebar to switch layouts.
+- Auto-update: the settings app checks for a new version on open, with a manual check button too. The keyboard itself never goes online; the final version will be fully offline.
+- Avro phonetic and English as before, with suggestions, emoji and clipboard.

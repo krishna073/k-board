@@ -1,6 +1,6 @@
 # K Board 1.6
 
-- **GIF সার্চ ঠিক করা হয়েছে:** v1.5-এ GIF প্যানেল খুললে কিবোর্ড লুকিয়ে যেত, তাই সার্চ বাক্সে ক্লিক করলেও কিছু লেখা যেত না। এখন প্যানেলের নিচে English কিবোর্ড থাকে — সার্চ বাক্সে লিখে (যেমন cat, happy) খুঁজো বা ⏎ চাপলেই GIF খুঁজবে। ফলাফল কিবোর্ডের উপরে আসবে, ← ফিরে যাও চাপলে আগের লেআউটে ফিরবে।
-- ইমোজি/ক্লিপবোর্ড/মেনু প্যানেল আগের মতোই (ওগুলোতে লেখার দরকার নেই, চাপলেই বসে)।
-- বাকি সব আগের মতোই: র বাটন ্য হয়ে যাওয়া, বড় অক্ষর, যুক্তবর্ণ পপআপ, টুলবার, ভয়েস, অটো আপডেট।
-- GIF আগের মতোই Openverse থেকে আসে; ইন্টারনেট লাগবে, দিনে কয়েকবারের বেশি খোঁজা নাও যেতে পারে। টাইপ করা লেখা কখনোই ইন্টারনেটে যায় না।
+- **GIF search fixed:** in v1.5 the GIF panel hid the keyboard, so the search box could not be typed into. Now an English keyboard stays below the panel: type a word (e.g. cat, happy) and tap search or Enter. Results appear above the keyboard; Back returns to the previous layout.
+- Emoji, clipboard and menu panels unchanged (tap-to-pick, no typing needed).
+- Everything else as before: "ra" key becoming ্য, big letters, conjunct popups, toolbar, voice, auto-update.
+- GIFs still come from Openverse; internet needed, daily search limit may apply. Typed text never goes online.

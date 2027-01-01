@@ -1,9 +1,9 @@
 # K Board 1.5
 
-- **র বাটনই ্য হয়ে যাবে:** Gboard-এর মতো করে এখন ব্যঞ্জন লিখলেই র বাটনটা বদলে ্য (য-ফলা) হয়ে যাবে — জন লিখে এক চাপেই জন্য, চেপে ধরে রাখতে হবে না। স্পেস বা যতিচিহ্ন দিলে বাটনটা আবার র হয়ে ফিরে আসবে।
-- র চেপে ধরার পপআপ আগের মতোই আছে (্য প্রথমে, তারপর ্র ইত্যাদি)।
-- **উপরে Gboard-এর মতো টুলবার:** ▦ মেনু (লেআউট বদল, থিম, সেটিংস), 😊 ইমোজি, GIF, 📋 ক্লিপবোর্ড, ⚙️ সেটিংস, 🎤 ভয়েস। টাইপ করার সময় ওই সারিতে সাজেশন শব্দ আসবে; ▦ চাপলেই টুলবার ফিরবে।
-- **🎤 ভয়েস টাইপিং:** বাংলা লেআউটে বাংলায়, English-এ ইংরেজিতে শুনবে। প্রথমবার মাইক্রোফোনের অনুমতি চাইবে। গলা যায় Android-এর ভয়েস সার্ভিসে লেখা বানাতে; K Board নিজে গলা জমায় না।
-- **GIF:** খুঁজে চাপ দিলেই পাঠানো যাবে। GIF আসে Openverse থেকে (ইন্টারনেট লাগবে); বিনামূল্যের সার্ভিস বলে দিনে কয়েকবারের বেশি খোঁজা নাও যেতে পারে, আর এগুলো Gboard-এর মতো রিঅ্যাকশন GIF না — খোলা লাইসেন্সের ছবি।
-- বড় অক্ষর (Demo B মাপ), কার-এর সারি, শ-এর নিচে ্ বাটন, যুক্তবর্ণ পপআপ — বাকি সব অপরিবর্তিত।
-- তুমি যা টাইপ করো তা কখনো ইন্টারনেটে যায় না। ইন্টারনেট শুধু আপডেট দেখা আর GIF খোঁজার জন্য।
+- **The "ra" key becomes ্য:** like Gboard, after a consonant the key itself turns into the ya-fola key — one tap, e.g. জন্য, no long-press needed. Space or punctuation turns it back.
+- The long-press popup on that key is still there as a fallback.
+- **Gboard-style top toolbar:** menu (layout, theme, settings), emoji, GIF, clipboard, settings, voice. While typing, suggestion words take that row; tap the menu icon to get the toolbar back.
+- **Voice typing:** Bengali in the Bengali layout, English in the English layout. Microphone permission is asked on first use. Audio goes to Android's speech service; K Board itself stores no audio.
+- **GIF:** search and tap to send. GIFs come from Openverse (internet needed); the free service may limit searches per day, and results are open-license images, not Gboard-style reaction GIFs.
+- Big letters, kar row, hasanta key, conjunct popups unchanged.
+- Typed text never goes online. Internet is only for update checks and GIF search.

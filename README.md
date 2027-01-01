@@ -1,69 +1,60 @@
 # K Board ⌨️
 
-কৃষ্ণের নিজের বাংলা কিবোর্ড — Gboard-এর মতো বাংলা লেআউট, অভ্র ফোনেটিক আর English।
 Krishna's own Bengali keyboard for Android: Gboard-style Bengali layout, Avro
-phonetic, and English. Black-red theme, tiny (~50 KB), no ads, no trackers.
+phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
 
-![K Board বাংলা লেআউট](screenshot.png)
-![কার-এর সারি](screenshot-kar.png)
+![K Board Bengali layout](screenshot.png)
+![Kar row](screenshot-kar.png)
 
-## ফিচার / Features
+## Features
 
-- **বাংলা লেআউট (Gboard-এর মতো):** স্বরবর্ণের সারি অ–ঔ, সব ব্যঞ্জন সামনে
-  (শ ষ স হ ড় ঢ় য় ৎ ং ঃ ্ সহ), কোনো shift লাগে না।
-- **কার-এর সারি:** ব্যঞ্জন চাপলেই উপরের সারি বদলে কার-এর সারি হয় —
-  ক চাপলে ক কা কি কী কু কূ কে কৈ কো কৌ। যেটা চাই চাপলেই বসে।
-  কৃ পেতে কু চেপে ধরো। স্পেস/যতিচিহ্নে স্বরবর্ণের সারি ফিরে আসে।
-- **যুক্তবর্ণ:** যেকোনো ব্যঞ্জন চেপে ধরলেই তার যুক্তবর্ণ আসবে —
-  স চেপে ধরলে স্ত স্থ স্ন স্ম স্ব স্র, ক চেপে ধরলে ক্ষ ক্ক ক্ত ক্র ক্ল।
-  অবস্থা = অ ব স, শ-এর নিচের ্ বাটন, থ, তারপর কার-সারি থেকে স্থা।
-  ্ (হসন্ত) বাটনটা Gboard-এর মতোই শ-এর নিচে সামনেই আছে;
-  ক্ষ পাবে ক চেপে ধরলে, বা ক ্ ষ লিখলে।
-- **ফলা:** জন্য লিখতে জন লিখলেই র বাটন ্য হয়ে যাবে, এক চাপেই বসবে
-  (Gboard-এর মতোই)। র চেপে ধরলেও ্য/্র পাবে।
-  য/ল/ব/ম চেপে ধরলেও ্য/্ল/্ব/্ম পাবে।
-- **অভ্র ফোনেটিক:** ami = আমি, kemon = কেমন, bhalo = ভালো, bangla = বাংলা।
-- **English QWERTY**, শব্দ সাজেশন (অফলাইন তালিকা), ইমোজি প্যানেল,
-  ক্লিপবোর্ড (শুধু ফোনেই থাকে), বাংলা সংখ্যা ০–৯, ৳ সহ চিহ্নের পেজ।
-- স্পেসবার চেপে ধরে লেআউট বদল; স্পেসবার বা ⇤⇥ বাটনে স্লাইড করলে কার্সর সরে
-  (⇤⇥ চাপলে বামে, চেপে ধরলে ডানে)।
-- **উপরে Gboard-এর মতো টুলবার:** ▦ মেনু, 😊 ইমোজি, GIF, 📋 ক্লিপবোর্ড,
-  ⚙️ সেটিংস, 🎤 ভয়েস (বাংলায় বলে লেখা)। GIF প্যানেল খুললে নিচে English
-  কিবোর্ড আসে — সার্চ বাক্সে লিখে খুঁজো বা ⏎ চাপলেই GIF খুঁজবে।
+- **Bengali layout (Gboard-style):** vowel row, every consonant visible
+  (including the extra row under it), no shift key needed.
+- **Kar row:** tap a consonant and the top row becomes its vowel-sign forms;
+  tap the form you want. Long-press for the rare form. Space or punctuation
+  brings the vowel row back.
+- **Conjuncts:** long-press any consonant for its common conjuncts.
+  A visible hasanta (্) key sits below the "sh" key, just like Gboard.
+- **Fola:** after a consonant, the "ra" key itself becomes the ya-fola (্য)
+  key, like Gboard — one tap, e.g. জন্য. Long-press also works for the
+  other fola forms.
+- **Avro phonetic:** ami, kemon, bhalo, bangla type the Bengali words.
+- **English QWERTY**, offline word suggestions, emoji panel, clipboard
+  (stays on the phone), Bengali digits, symbols page with ৳.
+- Long-press the spacebar to switch layouts; slide on the spacebar or the
+  cursor key to move the cursor.
+- **Gboard-like height (v1.7):** ~330dp total including the toolbar,
+  letters still large (~25sp).
+- **Gboard-style top toolbar:** menu, emoji, GIF, clipboard, settings,
+  voice typing in Bengali. The GIF panel keeps an English keyboard below
+  the search box; type a word and tap search.
 
-## গোপনীয়তা / Privacy
+## Privacy
 
-তুমি যা টাইপ করো তা **কখনোই ইন্টারনেটে যায় না**। কোনো analytics/tracker নেই।
+Typed text **never leaves the phone**. No analytics, no trackers.
 
-ইন্টারনেট শুধু দুই কাজে: সেটিংস অ্যাপে GitHub-এ আপডেট দেখা, আর তুমি GIF
-প্যানেল খুলে খুঁজলে (খোঁজার শব্দটা Openverse-এ যায়)। 🎤 ভয়েসে তোমার গলা
-Android-এর ভয়েস সার্ভিসে যায় লেখা বানাতে — সেই সার্ভিস Google-এর হতে পারে
-এবং ইন্টারনেট ব্যবহার করতে পারে; K Board নিজে গলা জমায় বা পাঠায় না।
-
-Typed text never leaves the phone. Internet is used only for the settings
-app's update check and for GIF search when you open the GIF panel (the
-search words go to Openverse). Voice typing sends audio to Android's speech
-recognizer service (which may be Google's and may use the internet);
-K Board itself stores or sends no audio.
+Internet is used only for the settings app's update check and for GIF
+search when you open the GIF panel (the search words go to Openverse).
+Voice typing sends audio to Android's speech recognizer service (which
+may be Google's and may use the internet); K Board itself stores or
+sends no audio.
 
 Permissions: `VIBRATE`, `INTERNET` (update check + GIF search),
 `REQUEST_INSTALL_PACKAGES` (install the downloaded update),
 `RECORD_AUDIO` (voice typing, asked at first use).
 
-## ইনস্টল / Install
+## Install
 
-1. Releases থেকে সর্বশেষ `KBoard-X.Y.apk` নামিয়ে ইনস্টল করো।
-2. K Board অ্যাপ খুলে "সেটিংসে K Board চালু করো" চাপ দিয়ে কিবোর্ডটা চালু করো।
-3. "কিবোর্ড বেছে নাও" চেপে K Board সিলেক্ট করো।
+1. Download the latest `KBoard-X.Y.apk` from Releases and install it.
+2. Open the K Board app and enable the keyboard in Settings.
+3. Select K Board as the current keyboard.
 
-Download the latest `KBoard-X.Y.apk` from Releases, install it, open the
-K Board app, enable the keyboard in Settings, then select K Board as the
-current keyboard. Later updates arrive in-app from the settings screen.
+Later updates arrive in-app from the settings screen.
 
-## বানানো / Build
+## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 1.6 7` → `~/workspace/your_files/KBoard-1.6.apk`
+- Build: `./build-manual.sh 1.7 8` → `~/workspace/your_files/KBoard-1.7.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

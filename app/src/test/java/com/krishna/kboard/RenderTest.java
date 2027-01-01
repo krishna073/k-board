@@ -23,7 +23,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build7/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build8/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -128,8 +128,8 @@ public class RenderTest {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
 
-        // র key: row প ফ ব ভ ম য র (col 6), y = strip 48 + 3 rows * 52 + 26.
-        float raX = 267 * d, raY = 230 * d;
+        // র key: row প ফ ব ভ ম য র (col 6), y = strip 44 + 3 rows * 47 + 23.
+        float raX = 267 * d, raY = 208 * d;
         long t = 1000;
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, raX, raY, 0));
         ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
@@ -144,21 +144,21 @@ public class RenderTest {
         assertEquals(Arrays.asList("্য"), typed);
         assertEquals("জন্য", "জন" + typed.get(0));
 
-        // Deliberate slide one cell (54dp) right from র gives ্র instead.
+        // Deliberate slide one cell (50dp) right from র gives ্র instead.
         typed.clear();
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, raX, raY, 0));
         ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 450, MotionEvent.ACTION_MOVE,
-                raX + 54 * d, raY, 0));
+                raX + 50 * d, raY, 0));
         assertEquals("্র", kv.debugPopupSelected());
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP,
-                raX + 54 * d, raY, 0));
+                raX + 50 * d, raY, 0));
         assertEquals(Arrays.asList("্র"), typed);
 
         // Conjunct popup: long-press স (row 5 col 0), jitter keeps default,
         // slide two cells left reaches স্থ.
         typed.clear();
-        float saX = 24 * d, saY = 282 * d;
+        float saX = 24 * d, saY = 255 * d;
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, saX, saY, 0));
         ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
         String def = kv.debugPopupSelected();
@@ -167,10 +167,10 @@ public class RenderTest {
                 saX + 3 * d, saY, 0));
         assertEquals(def, kv.debugPopupSelected());
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 480, MotionEvent.ACTION_MOVE,
-                saX - 108 * d, saY, 0));
+                saX - 100 * d, saY, 0));
         assertEquals("স্থ", kv.debugPopupSelected());
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP,
-                saX - 108 * d, saY, 0));
+                saX - 100 * d, saY, 0));
         assertEquals(Arrays.asList("স্থ"), typed);
     }
 
@@ -215,7 +215,7 @@ public class RenderTest {
         renderView(kv, 412, "kboard-ya.png");
 
         // Single tap on the ্য key (row প ফ ব ভ ম য [্য], col 6).
-        float yaX = 267 * d, yaY = 230 * d;
+        float yaX = 267 * d, yaY = 208 * d;
         long t = 2000;
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, yaX, yaY, 0));
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, yaX, yaY, 0));
@@ -223,7 +223,7 @@ public class RenderTest {
         assertEquals("জন্য", "জন" + typed.get(0));
 
         // Space resets: key returns to র.
-        float spX = 206 * d, spY = 334 * d;
+        float spX = 206 * d, spY = 302 * d;
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, spX, spY, 0));
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, spX, spY, 0));
         assertEquals("র", kv.debugRaKeyLabel());
@@ -235,6 +235,13 @@ public class RenderTest {
         kv.setMode(KeyboardView.MODE_BN);
         kv.setSuggestions(new ArrayList<String>());
         assertTrue(kv.toolbarVisible());
+        // v1.7: Gboard proportions — 44dp toolbar + 6x47dp rows + 4 = 330dp.
+        float d = kv.getResources().getDisplayMetrics().density;
+        kv.measure(View.MeasureSpec.makeMeasureSpec((int) (412 * d),
+                        View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        assertEquals("Bengali keyboard height dp", 330,
+                Math.round(kv.getMeasuredHeight() / d));
         renderView(kv, 412, "kboard-toolbar.png");
         kv.setSuggestions(Arrays.asList("জন্য", "জন্মদিন"));
         assertFalse(kv.toolbarVisible());
@@ -305,9 +312,9 @@ public class RenderTest {
         input.layout(0, 0, w, input.getMeasuredHeight());
         float kbTopDp = kv.getTop() / d;
         long t = 3000;
-        tapKey(kv, 164, kbTopDp + 140, t);        // c (row ⇧ z x c)
-        tapKey(kv, 44, kbTopDp + 84, t + 200);    // a (row a s d…)
-        tapKey(kv, 185, kbTopDp + 28, t + 400);   // t (row q w e r t)
+        tapKey(kv, 164, kbTopDp + 130, t);        // c (row ⇧ z x c)
+        tapKey(kv, 44, kbTopDp + 78, t + 200);    // a (row a s d…)
+        tapKey(kv, 185, kbTopDp + 26, t + 400);   // t (row q w e r t)
         assertEquals("cat", svc.gifQueryText());
         assertTrue("search box shows typed query", findText(input, "cat▏"));
         renderView(input, 412, "kboard-gif.png");

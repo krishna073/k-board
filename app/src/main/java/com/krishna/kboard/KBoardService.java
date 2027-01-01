@@ -107,7 +107,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         keyboard.setDark(darkTheme());
         keyboard.setMode(mode);
 
-        container.addView(panel, new LinearLayout.LayoutParams(-1, dp(334)));
+        container.addView(panel, new LinearLayout.LayoutParams(-1, dp(330)));
         container.addView(keyboard, new LinearLayout.LayoutParams(-1, -2));
         updateSuggestions();
         return container;
@@ -329,7 +329,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
      *  no typing needed inside them). */
     private void showPanel() {
         exitGifMode();
-        setPanelHeight(334);
+        setPanelHeight(330);
         if (panel != null) panel.setVisibility(View.VISIBLE);
         if (keyboard != null) keyboard.setVisibility(View.GONE);
     }
@@ -604,7 +604,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         gifGrid.setColumnCount(3);
         panelContent.addView(gifGrid);
         refreshGifQueryView();
-        setPanelHeight(238);
+        setPanelHeight(170);
         if (panel != null) { panel.setVisibility(View.VISIBLE); panel.scrollTo(0, 0); }
         keyboard.setVisibility(View.VISIBLE);
         keyboard.setSearchMode(true);
@@ -705,7 +705,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         iv.setBackgroundColor(darkTheme() ? 0xFF262626 : 0xFFDDDDDD);
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-        lp.width = 0; lp.height = dp(96);
+        lp.width = 0; lp.height = dp(84);
         lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         grid.addView(iv, lp);

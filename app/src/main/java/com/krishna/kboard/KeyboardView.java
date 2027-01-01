@@ -130,16 +130,17 @@ public class KeyboardView extends View {
     }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
-    private float stripH() { return searchMode ? 0 : dp(48); }
+    private float stripH() { return searchMode ? 0 : dp(44); }
     private float rowH() {
-        // Bengali has 6 rows (5 letter + bottom). Gboard-sized keys/letters:
-        // 52dp rows (was 47), total keyboard height grows under 10%.
-        return dp(mode == MODE_BN && !symbols ? 52 : 56);
+        // Bengali has 6 rows (5 letter + bottom). v1.7 Gboard proportions:
+        // 44dp toolbar + 6 x 47dp rows + 4dp = 330dp total (was 366dp).
+        // Other layouts: 52dp rows.
+        return dp(mode == MODE_BN && !symbols ? 47 : 52);
     }
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
         int w = MeasureSpec.getSize(wSpec);
-        int h = (int) (stripH() + rows.size() * rowH() + dp(6));
+        int h = (int) (stripH() + rows.size() * rowH() + dp(4));
         setMeasuredDimension(w, h);
         layoutKeys(w);
     }
@@ -149,11 +150,11 @@ public class KeyboardView extends View {
         for (List<Key> row : rows) {
             float total = 0;
             for (Key k : row) total += k.weight;
-            float x = dp(3);
-            float avail = w - dp(6);
+            float x = dp(2);
+            float avail = w - dp(4);
             for (Key k : row) {
                 float kw = avail * k.weight / total;
-                k.rect.set(x, y + dp(3), x + kw - dp(5), y + rowH() - dp(3));
+                k.rect.set(x, y + dp(2), x + kw - dp(4), y + rowH() - dp(2));
                 x += kw;
             }
             y += rowH();
@@ -348,19 +349,19 @@ public class KeyboardView extends View {
                 textPaint.setColor(textColor);
                 drawFitted(canvas, Core.TOOLBAR[i], cell * (i + 0.5f),
                         stripH() / 2, cell - dp(8),
-                        Core.TOOLBAR[i].equals("GIF") ? dp(17) : dp(21));
+                        Core.TOOLBAR[i].equals("GIF") ? dp(16) : dp(20));
             }
         } else {
             float menuW = dp(52);
             textPaint.setColor(textColor);
-            drawFitted(canvas, "\u25A6", menuW / 2, stripH() / 2, menuW - dp(8), dp(21));
+            drawFitted(canvas, "\u25A6", menuW / 2, stripH() / 2, menuW - dp(8), dp(20));
             float stripW = getWidth() - menuW;
             for (int i = 0; i < 3; i++) {
                 float cx = menuW + stripW * (i + 0.5f) / 3f;
                 if (i < suggestions.size()) {
                     textPaint.setColor(i == 0 ? 0xFFE5252A : textColor);
                     drawFitted(canvas, suggestions.get(i), cx, stripH() / 2,
-                            stripW / 3f - dp(10), dp(20));
+                            stripW / 3f - dp(10), dp(19));
                 }
                 if (i > 0) {
                     subPaint.setColor(subColor);
@@ -382,12 +383,12 @@ public class KeyboardView extends View {
                         : special ? specialColor : keyColor);
                 canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
                 textPaint.setColor(k.action == A_ENTER || active ? 0xFFFFFFFF : textColor);
-                // Demo B size: ~27sp semibold letters (a bit bigger than
-                // Gboard); wide labels (?১২৩, English) start smaller,
+                // ~25sp semibold letters (demo B, trimmed for Gboard
+                // height); wide labels (?১২৩, English) start smaller,
                 // then fit-shrink if needed so nothing clips.
                 drawFitted(canvas, k.label, k.rect.centerX(), k.rect.centerY(),
                         k.rect.width() - dp(4),
-                        k.label.length() > 3 ? dp(19) : dp(27));
+                        k.label.length() > 3 ? dp(18) : dp(25));
                 if (k.sub != null) {
                     subPaint.setColor(subColor);
                     subPaint.setTextSize(dp(11));
@@ -398,7 +399,7 @@ public class KeyboardView extends View {
         // Press preview bubble
         if (pressed != null && pressed.action == A_CHAR && popupAlts == null) {
             float bw = Math.max(dp(52), pressed.rect.width());
-            float bh = dp(64);
+            float bh = dp(58);
             float bx = Math.min(Math.max(pressed.rect.centerX() - bw / 2, dp(2)), getWidth() - bw - dp(2));
             float by = Math.max(dp(2), pressed.rect.top - bh - dp(4));
             keyPaint.setColor(dark ? 0xFF2E2E2E : 0xFFFFFFFF);
@@ -407,7 +408,7 @@ public class KeyboardView extends View {
             canvas.drawCircle(bx + bw / 2, by + bh - dp(7), dp(3), accentPaint);
             textPaint.setColor(textColor);
             drawFitted(canvas, pressed.label, bx + bw / 2, by + bh / 2 - dp(3),
-                    bw - dp(6), dp(36));
+                    bw - dp(6), dp(32));
         }
         // Long-press alternates popup
         if (popupAlts != null && popupRect != null) {
@@ -424,7 +425,7 @@ public class KeyboardView extends View {
                 }
                 textPaint.setColor(i == popupIndex ? 0xFFFFFFFF : textColor);
                 drawFitted(canvas, popupAlts[i], cx, popupRect.centerY(),
-                        cell - dp(6), dp(25));
+                        cell - dp(6), dp(23));
             }
         }
     }
@@ -459,11 +460,11 @@ public class KeyboardView extends View {
             if (listener != null) listener.onCursorMove(1);
         } else if (pressed.alts.length > 0) {
             popupAlts = pressed.alts;
-            float cell = dp(54);
+            float cell = dp(50);
             float w = cell * popupAlts.length;
             float x = Math.min(Math.max(pressed.rect.centerX() - w / 2, dp(2)), getWidth() - w - dp(2));
-            float y = Math.max(dp(2), pressed.rect.top - dp(62));
-            popupRect = new RectF(x, y, x + w, y + dp(56));
+            float y = Math.max(dp(2), pressed.rect.top - dp(58));
+            popupRect = new RectF(x, y, x + w, y + dp(52));
             // ্য (য-ফলা) is the default on র/য long-press, like Gboard:
             // long-press and release gives ্য without sliding.
             popupIndex = popupAlts.length / 2;
