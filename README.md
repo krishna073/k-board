@@ -58,7 +58,7 @@ current keyboard. Later updates arrive in-app from the settings screen.
 ## বানানো / Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 1.3 4` → `~/workspace/your_files/KBoard-1.3.apk`
+- Build: `./build-manual.sh 1.4 5` → `~/workspace/your_files/KBoard-1.4.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

@@ -59,6 +59,7 @@ public class KeyboardView extends View {
     private Key pressed;
     private String[] popupAlts;
     private int popupIndex = -1;
+    private int popupDefaultIndex = -1;
     private RectF popupRect;
     private float downX, downY, lastSpaceX;
     private boolean longFired, spaceSwiped;
@@ -98,6 +99,10 @@ public class KeyboardView extends View {
         karState.reset(); karState.onTyped(base); rebuild(); invalidate();
     }
     public String debugKarBase() { return karState.base(); }
+    /** For tests: currently selected long-press alternate, or null. */
+    public String debugPopupSelected() {
+        return popupAlts != null && popupIndex >= 0 ? popupAlts[popupIndex] : null;
+    }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
     private float stripH() { return dp(48); }
@@ -420,6 +425,7 @@ public class KeyboardView extends View {
             popupIndex = popupAlts.length / 2;
             for (int i = 0; i < popupAlts.length; i++)
                 if (popupAlts[i].equals("্য")) popupIndex = i;
+            popupDefaultIndex = popupIndex;
             if (listener != null) listener.onPressFeedback();
             invalidate();
         }
@@ -452,8 +458,17 @@ public class KeyboardView extends View {
             }
             case MotionEvent.ACTION_MOVE: {
                 if (popupAlts != null && popupRect != null) {
+                    // Slide relative to where the finger went down, starting
+                    // from the default alternate. Using the finger's absolute
+                    // x over the popup geometry was the v1.3 bug: the finger
+                    // rests on the key (e.g. র), which sits under the middle
+                    // popup cells, so the slightest move jumped the selection
+                    // off ্য (first cell) to a middle alternate and releasing
+                    // inserted that instead. Relative sliding keeps ্য selected
+                    // until the finger deliberately slides a full cell.
                     float cell = popupRect.width() / popupAlts.length;
-                    int idx = (int) ((x - popupRect.left) / cell);
+                    int steps = Math.round((x - downX) / cell);
+                    int idx = popupDefaultIndex + steps;
                     popupIndex = Math.max(0, Math.min(popupAlts.length - 1, idx));
                     invalidate();
                 } else if (pressed != null && (pressed.action == A_SPACE
@@ -481,7 +496,8 @@ public class KeyboardView extends View {
                         handleTap(pressed);
                     }
                 }
-                pressed = null; popupAlts = null; popupRect = null; popupIndex = -1;
+                pressed = null; popupAlts = null; popupRect = null;
+                popupIndex = -1; popupDefaultIndex = -1;
                 invalidate();
                 return true;
             }

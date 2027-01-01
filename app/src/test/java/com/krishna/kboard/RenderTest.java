@@ -2,6 +2,7 @@ package com.krishna.kboard;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
 import org.junit.Test;
@@ -14,12 +15,15 @@ import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowLooper;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build4/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build5/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -92,6 +96,78 @@ public class RenderTest {
         svc.onClipboard();
         ShadowLooper.idleMainLooper();
         renderView(input, 412, "kboard-clipboard.png");
+    }
+
+    /** Regression (v1.3): long-press র, finger jitter, release must give ্য.
+     *  Absolute-x popup selection jumped off ্য to a middle alternate. */
+    @Test public void longPressRaReleaseGivesYaFola() throws Exception {
+        KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
+        kv.setDark(true);
+        kv.setMode(KeyboardView.MODE_BN);
+        final List<String> typed = new ArrayList<>();
+        kv.setListener(new KeyboardView.Listener() {
+            public void onChar(String t) { typed.add(t); }
+            public void onDelete() {}
+            public void onSpace() {}
+            public void onEnter() {}
+            public void onGlobe() {}
+            public void onEmoji() {}
+            public void onClipboard() {}
+            public void onSuggestion(String w) {}
+            public void onReplace(String o, String n) { typed.add(n); }
+            public void onCursorMove(int d) {}
+            public void onPressFeedback() {}
+        });
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+
+        // র key: row প ফ ব ভ ম য র (col 6), y = strip 48 + 3 rows * 52 + 26.
+        float raX = 267 * d, raY = 230 * d;
+        long t = 1000;
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, raX, raY, 0));
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+        assertEquals("্য", kv.debugPopupSelected());
+        renderView(kv, 412, "kboard-popup.png");
+        // Natural finger jitter while holding must not change selection.
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 450, MotionEvent.ACTION_MOVE,
+                raX + 4 * d, raY + 2 * d, 0));
+        assertEquals("্য", kv.debugPopupSelected());
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP,
+                raX + 4 * d, raY, 0));
+        assertEquals(Arrays.asList("্য"), typed);
+        assertEquals("জন্য", "জন" + typed.get(0));
+
+        // Deliberate slide one cell (54dp) right from র gives ্র instead.
+        typed.clear();
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, raX, raY, 0));
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 450, MotionEvent.ACTION_MOVE,
+                raX + 54 * d, raY, 0));
+        assertEquals("্র", kv.debugPopupSelected());
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP,
+                raX + 54 * d, raY, 0));
+        assertEquals(Arrays.asList("্র"), typed);
+
+        // Conjunct popup: long-press স (row 5 col 0), jitter keeps default,
+        // slide two cells left reaches স্থ.
+        typed.clear();
+        float saX = 24 * d, saY = 282 * d;
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, saX, saY, 0));
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+        String def = kv.debugPopupSelected();
+        assertNotNull(def);
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 450, MotionEvent.ACTION_MOVE,
+                saX + 3 * d, saY, 0));
+        assertEquals(def, kv.debugPopupSelected());
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 480, MotionEvent.ACTION_MOVE,
+                saX - 108 * d, saY, 0));
+        assertEquals("স্থ", kv.debugPopupSelected());
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP,
+                saX - 108 * d, saY, 0));
+        assertEquals(Arrays.asList("স্থ"), typed);
     }
 
     @Test public void avroThroughServiceBufferLogic() {
