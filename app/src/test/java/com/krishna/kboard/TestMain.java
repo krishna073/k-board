@@ -310,6 +310,103 @@ public class TestMain {
         ok("suggest max", Core.suggest(Words.ENGLISH, "t", 3).size() <= 3);
         ok("suggest no exact", !Core.suggest(Words.ENGLISH, "the", 5).contains("the"));
 
+        // v2.5 dictionary + next-word prediction + learning
+        try {
+            java.nio.file.Path assets = null;
+            for (String base : new String[]{
+                    System.getenv("HOME"), System.getProperty("user.home"),
+                    "/home/hatch", System.getProperty("user.dir")}) {
+                if (base == null) continue;
+                java.nio.file.Path cand = java.nio.file.Paths.get(base,
+                        "workspace/k-board-app/app/src/main/assets");
+                if (java.nio.file.Files.exists(
+                        cand.resolve("dict_bn.txt"))) { assets = cand; break; }
+                cand = java.nio.file.Paths.get(base,
+                        "app/src/main/assets");
+                if (java.nio.file.Files.exists(
+                        cand.resolve("dict_bn.txt"))) { assets = cand; break; }
+            }
+            if (assets == null) throw new java.io.FileNotFoundException(
+                    "dictionary assets not found");
+            List<String> bnLines = java.nio.file.Files.readAllLines(
+                    assets.resolve("dict_bn.txt"),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            List<String> enLines = java.nio.file.Files.readAllLines(
+                    assets.resolve("dict_en.txt"),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            List<String> bgLines = java.nio.file.Files.readAllLines(
+                    assets.resolve("bigram_bn.txt"),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            ok("bn dict >= 15000", bnLines.size() >= 15000);
+            ok("en dict >= 10000", enLines.size() >= 10000);
+            ok("bigrams >= 5000", bgLines.size() >= 5000);
+            Core.Dict bnDict = new Core.Dict(Words.BENGALI, bnLines);
+            Core.Dict enDict = new Core.Dict(Words.ENGLISH, enLines);
+            Core.Bigrams bigrams = new Core.Bigrams(bgLines);
+            ok("bn dict size", bnDict.size() >= 15000);
+            ok("dict suggest আম", bnDict.suggest("আম", null, 3)
+                    .contains("আমি"));
+            ok("dict suggest জন", bnDict.suggest("জন", null, 3)
+                    .contains("জন্য"));
+            ok("dict suggest en tha", enDict.suggest("tha", null, 3)
+                    .contains("that"));
+            ok("dict suggest empty", bnDict.suggest("", null, 3).isEmpty());
+            // Next-word prediction from the static bigram table.
+            List<String> afterKemon = Core.predictNext("কেমন", bnDict,
+                    bigrams, null, 3);
+            ok("predict কেমন->আছো/আছেন", afterKemon.contains("আছো")
+                    || afterKemon.contains("আছেন"));
+            List<String> afterAmi = Core.predictNext("আমি", bnDict,
+                    bigrams, null, 3);
+            ok("predict আমি has next", afterAmi.size() == 3
+                    && !afterAmi.contains("আমি"));
+            ok("predict start frequent",
+                    Core.predictNext(null, bnDict, bigrams, null, 3)
+                            .size() == 3);
+            // Learning: new word joins, weight grows, pairs learned,
+            // learned next word beats the static table.
+            Core.UserDict user = new Core.UserDict();
+            user.learn("আমি", "খাগড়াছড়ি");
+            ok("learned new word", user.knows("খাগড়াছড়ি"));
+            user.learn("আমি", "খাগড়াছড়ি");
+            user.learn("আমি", "খাগড়াছড়ি");
+            eq("learned count grows", "3",
+                    String.valueOf(user.count("খাগড়াছড়ি")));
+            eq("learned next first", "খাগড়াছড়ি",
+                    Core.predictNext("আমি", bnDict, bigrams, user, 3)
+                            .get(0));
+            ok("learned boosts suggest",
+                    bnDict.suggest("খাগ", user, 3).get(0)
+                            .equals("খাগড়াছড়ি"));
+            // Serialize roundtrip keeps counts and pairs.
+            Core.UserDict user2 = new Core.UserDict(user.serialize());
+            eq("user dict roundtrip count", "3",
+                    String.valueOf(user2.count("খাগড়াছড়ি")));
+            eq("user dict roundtrip pair", "খাগড়াছড়ি",
+                    user2.learnedNext("আমি").get(0));
+            // English learning works the same way.
+            Core.UserDict userEn = new Core.UserDict();
+            userEn.learn("good", "morning");
+            userEn.learn("good", "morning");
+            eq("en learned next", "morning",
+                    Core.predictNext("good", enDict, null, userEn, 3)
+                            .get(0));
+            ok("en learned suggest", enDict.suggest("morn", userEn, 3)
+                    .contains("morning"));
+        } catch (Exception e) {
+            ok("v2.5 dictionary tests (" + e + ")", false);
+        }
+
+        // v2.5 English long-press edit actions (V paste habit)
+        eq("long-press v", "Paste", Core.enLongPressAlt('v'));
+        eq("long-press V", "Paste", Core.enLongPressAlt('V'));
+        eq("long-press c", "Copy", Core.enLongPressAlt('c'));
+        eq("long-press x", "Cut", Core.enLongPressAlt('x'));
+        eq("long-press a", "Select all", Core.enLongPressAlt('a'));
+        ok("long-press q none", Core.enLongPressAlt('q') == null);
+        ok("isEditAction paste", Core.isEditAction("Paste"));
+        ok("isEditAction word no", !Core.isEditAction("hello"));
+
         // Clipboard store
         Core.ClipboardStore cs = new Core.ClipboardStore();
         cs.add("প্রথম"); cs.add("দ্বিতীয়"); cs.add("প্রথম");

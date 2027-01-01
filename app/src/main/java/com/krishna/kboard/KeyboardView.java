@@ -34,6 +34,8 @@ public class KeyboardView extends View {
         void onReplace(String oldText, String newText);
         void onCursorMove(int dir);
         void onPressFeedback();
+        /** English long-press edit action: Paste/Copy/Cut/Select all. */
+        default void onEditAction(String action) {}
     }
 
     static final int A_CHAR = 0, A_SHIFT = 1, A_DEL = 2, A_SPACE = 3, A_ENTER = 4,
@@ -119,6 +121,8 @@ public class KeyboardView extends View {
         if (!suggestions.isEmpty()) toolbarForced = false;
         invalidate();
     }
+    /** For tests: current suggestion strip words. */
+    public List<String> getSuggestions() { return new ArrayList<>(suggestions); }
     public boolean toolbarVisible() {
         return !searchMode && Core.showToolbar(suggestions.size(), toolbarForced);
     }
@@ -346,6 +350,10 @@ public class KeyboardView extends View {
         for (char c : letters.toCharArray()) {
             String s = String.valueOf(up ? Character.toUpperCase(c) : c);
             Key k = new Key(s);
+            if (mode == MODE_EN) {
+                String edit = Core.enLongPressAlt(c);
+                if (edit != null) k.alts = new String[]{edit};
+            }
             if (mode == MODE_AVRO && !up) {
                 // Long-press hints for aspirates etc.
                 switch (c) {
@@ -893,6 +901,11 @@ public class KeyboardView extends View {
     /** Long-press alternate chosen. */
     private void handleAlt(String alt) {
         if (listener == null) return;
+        if (mode == MODE_EN && Core.isEditAction(alt)) {
+            listener.onEditAction(alt);
+            if (shifted && !capsLock) { shifted = false; rebuild(); }
+            return;
+        }
         if (mode == MODE_BN && symPage == 0) {
             if (alt.equals("্")) {
                 listener.onChar(alt);

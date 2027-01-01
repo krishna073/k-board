@@ -504,6 +504,265 @@ public final class Core {
         return out;
     }
 
+    // ---------- Dictionary, next-word prediction, learning (v2.5) ----------
+    /** Frequency-ordered dictionary (rank = position, commonest first).
+     *  Bundled assets: ~16k Bengali + ~12k English words adapted from
+     *  hermitdave/FrequencyWords (CC BY-SA 4.0); see README. The small
+     *  curated Words lists are merged in front so hand-picked words
+     *  (জন্য, অবস্থা, place names…) always rank well. */
+    public static final class Dict {
+        private final List<String> words = new ArrayList<>();
+        private final Map<String, Integer> rank = new java.util.HashMap<>();
+        public Dict(String[] curated, List<String> assetWords) {
+            if (curated != null) for (String w : curated) add(w);
+            if (assetWords != null) for (String w : assetWords) add(w);
+        }
+        private void add(String w) {
+            if (w == null) return;
+            w = w.trim();
+            if (w.isEmpty() || rank.containsKey(w)) return;
+            rank.put(w, words.size());
+            words.add(w);
+        }
+        public int size() { return words.size(); }
+        public boolean contains(String w) { return rank.containsKey(w); }
+        public int rankOf(String w) {
+            Integer r = rank.get(w);
+            return r == null ? Integer.MAX_VALUE : r;
+        }
+        /** Prefix matches in frequency order, learned words boosted.
+         *  Scans in rank order and stops after collecting enough good
+         *  candidates, so a keystroke never sorts the whole book. */
+        public List<String> suggest(String prefix, UserDict user, int max) {
+            List<String> out = new ArrayList<>();
+            if (prefix == null || prefix.isEmpty() || max <= 0) return out;
+            String p = prefix.toLowerCase();
+            // Candidate pool: first static matches (best ranks) plus any
+            // learned word with this prefix, wherever it ranks.
+            Map<String, Double> score = new LinkedHashMap<>();
+            int collected = 0;
+            for (int i = 0; i < words.size() && collected < 60; i++) {
+                String w = words.get(i);
+                if (w.length() > p.length()
+                        && w.toLowerCase().startsWith(p)) {
+                    score.put(w, -i / 1000.0);
+                    collected++;
+                }
+            }
+            if (user != null) {
+                for (Map.Entry<String, Integer> e : user.counts().entrySet()) {
+                    String w = e.getKey();
+                    if (w.length() > p.length()
+                            && w.toLowerCase().startsWith(p)
+                            && !score.containsKey(w))
+                        score.put(w, -rankOf(w) / 1000.0);
+                }
+                for (String w : new ArrayList<>(score.keySet()))
+                    score.put(w, score.get(w) + user.count(w) * 10.0);
+            }
+            List<Map.Entry<String, Double>> cand =
+                    new ArrayList<>(score.entrySet());
+            cand.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+            for (Map.Entry<String, Double> e : cand) {
+                out.add(e.getKey());
+                if (out.size() >= max) break;
+            }
+            return out;
+        }
+        /** Commonest words, for the start of a sentence. */
+        public List<String> frequent(UserDict user, int max) {
+            Map<String, Double> score = new LinkedHashMap<>();
+            for (int i = 0; i < Math.min(words.size(), 40); i++)
+                score.put(words.get(i), -i / 1000.0);
+            if (user != null) {
+                for (Map.Entry<String, Integer> e : user.counts().entrySet())
+                    if (!score.containsKey(e.getKey()))
+                        score.put(e.getKey(), -rankOf(e.getKey()) / 1000.0);
+                for (String w : new ArrayList<>(score.keySet()))
+                    score.put(w, score.get(w) + user.count(w) * 10.0);
+            }
+            List<Map.Entry<String, Double>> cand =
+                    new ArrayList<>(score.entrySet());
+            cand.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+            List<String> out = new ArrayList<>();
+            for (Map.Entry<String, Double> e : cand) {
+                out.add(e.getKey());
+                if (out.size() >= max) break;
+            }
+            return out;
+        }
+    }
+
+    /** Static next-word table: prev -> likely next words, best first.
+     *  Bengali pairs counted from Tatoeba sentences (CC BY 2.0 FR). */
+    public static final class Bigrams {
+        private final Map<String, List<String>> next =
+                new java.util.HashMap<>();
+        private int pairs = 0;
+        public Bigrams(List<String> lines) {
+            if (lines == null) return;
+            for (String line : lines) {
+                String[] p = line.split("\t");
+                if (p.length < 2) continue;
+                List<String> l = next.get(p[0]);
+                if (l == null) { l = new ArrayList<>(); next.put(p[0], l); }
+                if (l.size() < 8 && !l.contains(p[1])) { l.add(p[1]); pairs++; }
+            }
+        }
+        public int pairCount() { return pairs; }
+        public List<String> nextAfter(String prev) {
+            List<String> l = prev == null ? null : next.get(prev);
+            return l == null ? new ArrayList<>() : new ArrayList<>(l);
+        }
+    }
+
+    /** What Krishna actually types, learned on the phone only.
+     *  Word counts + word-pair counts, capped and pruned so the
+     *  store stays small; serialised into SharedPreferences. */
+    public static final class UserDict {
+        static final int MAX_WORDS = 2000;
+        static final int MAX_PAIRS = 3000;
+        private final Map<String, Integer> counts = new LinkedHashMap<>();
+        private final Map<String, Map<String, Integer>> pairs =
+                new LinkedHashMap<>();
+        public UserDict() {}
+        public UserDict(String serialized) {
+            if (serialized == null || serialized.isEmpty()) return;
+            for (String line : serialized.split("\u0002", -1)) {
+                if (line.isEmpty()) continue;
+                String[] p = line.split("\t", -1);
+                try {
+                    if (p.length == 2)
+                        counts.put(p[0], Integer.parseInt(p[1]));
+                    else if (p.length == 3) {
+                        Map<String, Integer> m = pairs.get(p[0]);
+                        if (m == null) {
+                            m = new LinkedHashMap<>();
+                            pairs.put(p[0], m);
+                        }
+                        m.put(p[1], Integer.parseInt(p[2]));
+                    }
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        public Map<String, Integer> counts() { return counts; }
+        public int count(String w) {
+            Integer c = counts.get(w);
+            return c == null ? 0 : c;
+        }
+        public boolean knows(String w) { return counts.containsKey(w); }
+        /** A finished word (space/punctuation/suggestion pick). New
+         *  words join the personal dictionary automatically. */
+        public void learn(String prev, String word) {
+            if (word == null) return;
+            word = word.trim();
+            if (word.length() < 2 || word.length() > 32) return;
+            if (word.indexOf('\t') >= 0 || word.indexOf('\u0002') >= 0)
+                return;
+            counts.put(word, count(word) + 1);
+            if (prev != null && prev.trim().length() >= 2
+                    && !prev.trim().equals(word)) {
+                String p = prev.trim();
+                Map<String, Integer> m = pairs.get(p);
+                if (m == null) { m = new LinkedHashMap<>(); pairs.put(p, m); }
+                Integer c = m.get(word);
+                m.put(word, c == null ? 1 : c + 1);
+            }
+            prune();
+        }
+        private void prune() {
+            while (counts.size() > MAX_WORDS) {
+                String worst = null; int worstCount = Integer.MAX_VALUE;
+                for (Map.Entry<String, Integer> e : counts.entrySet())
+                    if (e.getValue() < worstCount) {
+                        worstCount = e.getValue(); worst = e.getKey();
+                    }
+                if (worst == null) break;
+                counts.remove(worst);
+            }
+            int total = 0;
+            for (Map<String, Integer> m : pairs.values()) total += m.size();
+            while (total > MAX_PAIRS) {
+                String worstPrev = null, worstNext = null;
+                int worstCount = Integer.MAX_VALUE;
+                for (Map.Entry<String, Map<String, Integer>> e
+                        : pairs.entrySet())
+                    for (Map.Entry<String, Integer> n
+                            : e.getValue().entrySet())
+                        if (n.getValue() < worstCount) {
+                            worstCount = n.getValue();
+                            worstPrev = e.getKey(); worstNext = n.getKey();
+                        }
+                if (worstPrev == null) break;
+                pairs.get(worstPrev).remove(worstNext);
+                if (pairs.get(worstPrev).isEmpty()) pairs.remove(worstPrev);
+                total--;
+            }
+        }
+        /** Learned next words after prev, most-used first. */
+        public List<String> learnedNext(String prev) {
+            List<String> out = new ArrayList<>();
+            Map<String, Integer> m = prev == null ? null : pairs.get(prev);
+            if (m == null) return out;
+            List<Map.Entry<String, Integer>> l =
+                    new ArrayList<>(m.entrySet());
+            l.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+            for (Map.Entry<String, Integer> e : l) out.add(e.getKey());
+            return out;
+        }
+        public String serialize() {
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, Integer> e : counts.entrySet()) {
+                if (sb.length() > 0) sb.append('\u0002');
+                sb.append(e.getKey()).append('\t').append(e.getValue());
+            }
+            for (Map.Entry<String, Map<String, Integer>> e
+                    : pairs.entrySet())
+                for (Map.Entry<String, Integer> n : e.getValue().entrySet()) {
+                    if (sb.length() > 0) sb.append('\u0002');
+                    sb.append(e.getKey()).append('\t').append(n.getKey())
+                      .append('\t').append(n.getValue());
+                }
+            return sb.toString();
+        }
+    }
+
+    /** Next-word prediction: learned pairs first, then the static
+     *  bigram table, then frequent words to fill the strip. */
+    public static List<String> predictNext(String prev, Dict dict,
+            Bigrams bigrams, UserDict user, int max) {
+        List<String> out = new ArrayList<>();
+        if (max <= 0) return out;
+        if (user != null)
+            for (String w : user.learnedNext(prev))
+                if (!out.contains(w) && !w.equals(prev)) out.add(w);
+        if (bigrams != null)
+            for (String w : bigrams.nextAfter(prev))
+                if (!out.contains(w) && !w.equals(prev)) out.add(w);
+        if (out.size() < max && dict != null)
+            for (String w : dict.frequent(user, max + 2))
+                if (!out.contains(w) && !w.equals(prev)) out.add(w);
+        while (out.size() > max) out.remove(out.size() - 1);
+        return out;
+    }
+
+    // ---------- English long-press edit actions (v2.5) ----------
+    // Krishna's habit: long-press V to paste. C/X/A follow the same
+    // pattern (copy / cut / select all) via editor actions.
+    public static String enLongPressAlt(char c) {
+        switch (Character.toLowerCase(c)) {
+            case 'v': return "Paste";
+            case 'c': return "Copy";
+            case 'x': return "Cut";
+            case 'a': return "Select all";
+            default: return null;
+        }
+    }
+    public static boolean isEditAction(String alt) {
+        return "Paste".equals(alt) || "Copy".equals(alt)
+                || "Cut".equals(alt) || "Select all".equals(alt);
+    }
+
     // ---------- Clipboard store (pure logic) ----------
     public static final class ClipboardStore {
         public static final int MAX = 20;

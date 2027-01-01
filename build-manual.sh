@@ -24,7 +24,7 @@ grep -q 'uses-sdk' "$BUILD/AndroidManifest.xml" || { echo "FATAL: uses-sdk missi
   --manifest "$BUILD/AndroidManifest.xml" \
   --min-sdk-version 24 --target-sdk-version 34 \
   --version-code "$CODE" --version-name "$VER" \
-  --java "$BUILD/gen" "$BUILD/res.zip"
+  --java "$BUILD/gen" -A "$ROOT/app/src/main/assets" "$BUILD/res.zip"
 find "$ROOT/app/src/main/java" -name '*.java' > "$BUILD/sources.txt"
 echo "$BUILD/gen/com/krishna/kboard/R.java" >> "$BUILD/sources.txt"
 javac -encoding UTF-8 -source 8 -target 8 -cp "$AJAR" -d "$BUILD/classes" @"$BUILD/sources.txt"

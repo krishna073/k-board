@@ -807,6 +807,123 @@ public class RenderTest {
         return null;
     }
 
+    /** v2.5: next-word prediction + learning in the real service.
+     *  Typing a word after আমি and pressing space learns the pair;
+     *  next time আমি + space predicts the learned word first, and
+     *  the learned store persists in SharedPreferences. */
+    @Test public void predictionAndLearning() throws Exception {
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        KeyboardView kv = (KeyboardView) ((ViewGroup) input).getChildAt(1);
+        final StringBuilder text = new StringBuilder();
+        svc.testConnection = (android.view.inputmethod.InputConnection)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class[]{android.view.inputmethod.InputConnection.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "commitText":
+                            text.append(String.valueOf(args[0]));
+                            return true;
+                        case "getTextBeforeCursor": {
+                            int n = (Integer) args[0];
+                            int from = Math.max(0, text.length() - n);
+                            return text.substring(from);
+                        }
+                        case "deleteSurroundingText": {
+                            int n = (Integer) args[0];
+                            text.setLength(Math.max(0, text.length() - n));
+                            return true;
+                        }
+                        case "getSelectedText": return null;
+                        default:
+                            Class<?> r = method.getReturnType();
+                            if (r == boolean.class) return false;
+                            if (r == int.class) return 0;
+                            return null;
+                    }
+                });
+
+        // Learn আমি -> খাগড়াছড়ি by finishing the word with space.
+        text.append("আমি খাগড়াছড়ি");
+        svc.onSpace();
+        ShadowLooper.idleMainLooper();
+        String stored = RuntimeEnvironment.getApplication()
+                .getSharedPreferences(KBoardService.PREFS, 0)
+                .getString("user_dict_bn", "");
+        assertTrue("learned word persisted", stored.contains("খাগড়াছড়ি"));
+
+        // আমি + space now predicts the learned word first.
+        text.setLength(0);
+        text.append("আমি");
+        svc.onSpace();
+        ShadowLooper.idleMainLooper();
+        assertFalse("prediction strip not empty",
+                kv.getSuggestions().isEmpty());
+        assertEquals("learned next word first", "খাগড়াছড়ি",
+                kv.getSuggestions().get(0));
+        renderView(input, 412, "kboard-predict.png");
+
+        // Prefix suggestions still work while typing a word.
+        text.setLength(0);
+        text.append("আম");
+        svc.onChar("া");
+        ShadowLooper.idleMainLooper();
+        assertTrue("prefix suggestions", kv.getSuggestions().size() >= 1);
+    }
+
+    /** v2.5: English long-press V = paste latest copy, C/X/A =
+     *  copy/cut/select-all editor actions. */
+    @Test public void englishLongPressEditActions() throws Exception {
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        final List<String> committed = new ArrayList<>();
+        final List<Integer> contextActions = new ArrayList<>();
+        svc.testConnection = (android.view.inputmethod.InputConnection)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class[]{android.view.inputmethod.InputConnection.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "commitText":
+                            committed.add(String.valueOf(args[0]));
+                            return true;
+                        case "performContextMenuAction":
+                            contextActions.add((Integer) args[0]);
+                            return true;
+                        case "beginBatchEdit": case "endBatchEdit":
+                            return true;
+                        case "getTextBeforeCursor": return "";
+                        case "getSelectedText": return null;
+                        default:
+                            Class<?> r = method.getReturnType();
+                            if (r == boolean.class) return false;
+                            if (r == int.class) return 0;
+                            return null;
+                    }
+                });
+        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+            RuntimeEnvironment.getApplication()
+                .getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "test", "V দিয়ে পেস্ট"));
+        ShadowLooper.idleMainLooper();
+
+        svc.onEditAction("Paste");
+        ShadowLooper.idleMainLooper();
+        assertTrue("V long-press pastes latest copy",
+                committed.contains("V দিয়ে পেস্ট"));
+
+        svc.onEditAction("Copy");
+        svc.onEditAction("Cut");
+        svc.onEditAction("Select all");
+        ShadowLooper.idleMainLooper();
+        assertTrue("copy action", contextActions.contains(android.R.id.copy));
+        assertTrue("cut action", contextActions.contains(android.R.id.cut));
+        assertTrue("select all action",
+                contextActions.contains(android.R.id.selectAll));
+    }
+
     /** v2.4: onboarding design B (white minimal, English UI) with
      *  Enable / Select / Try steps, tick state, English settings. */
     @Test public void onboardingDesignBAndEnglishSettings() throws Exception {

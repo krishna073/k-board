@@ -15,15 +15,17 @@ javac -encoding UTF-8 -d "$ROOT/.build/jvm-test" \
   "$ROOT/app/src/test/java/com/krishna/kboard/TestMain.java"
 java -Dfile.encoding=UTF-8 -cp "$ROOT/.build/jvm-test" com.krishna.kboard.TestMain
 echo "=== Robolectric ==="
+BUILD_DIR=$(ls -d "$ROOT"/.build/build* | sort -V | tail -1)
+echo "using $BUILD_DIR"
 CP=$(find "$M2" -name '*.jar' | tr '\n' ':')
 CP="$CP$(find "$AAR" -name 'classes.jar' | tr '\n' ':')"
 mkdir -p "$ROOT/.build/test-classes"
-javac -encoding UTF-8 -cp "$AJAR:$ROOT/.build/build15/classes:$CP" \
+javac -encoding UTF-8 -cp "$AJAR:$BUILD_DIR/classes:$CP" \
   -d "$ROOT/.build/test-classes" \
   "$ROOT/app/src/test/java/com/krishna/kboard/RenderTest.java"
 java --add-opens java.base/java.io=ALL-UNNAMED \
   --add-opens java.base/java.lang=ALL-UNNAMED \
   --add-opens java.base/java.util=ALL-UNNAMED \
   -Drobolectric.offline=true -Drobolectric.dependency.dir="$DEPS" \
-  -cp "$ROOT/.build/test-classes:$ROOT/.build/build15/classes:$AJAR:$CP" \
+  -cp "$ROOT/.build/test-classes:$BUILD_DIR/classes:$AJAR:$CP" \
   org.junit.runner.JUnitCore com.krishna.kboard.RenderTest

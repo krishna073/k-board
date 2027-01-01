@@ -1,7 +1,7 @@
 # K Board ⌨️
 
 Krishna's own Bengali keyboard for Android: Gboard-style Bengali layout, Avro
-phonetic, and English. Dark Gboard-style theme, tiny (~60 KB), no ads,
+phonetic, and English. Dark Gboard-style theme, small (~230 KB with dictionaries), no ads,
 no trackers.
 
 ![K Board Bengali layout](screenshot.png)
@@ -29,6 +29,16 @@ no trackers.
 - **Avro phonetic:** ami, kemon, bhalo, bangla type the Bengali words.
 - **English QWERTY**, offline word suggestions, emoji panel, clipboard
   (stays on the phone), Bengali digits.
+- **Big dictionary + next-word prediction + learning (v2.5):**
+  ~16,000 Bengali and ~12,000 English words in frequency order, so
+  common words suggest first. After a finished word the strip
+  predicts the next word (Bengali pairs counted from Tatoeba
+  sentences). Words you actually type or pick gain weight, new
+  words join your personal dictionary automatically, and learned
+  word pairs outrank the static table. Learned data is stored only
+  on the phone and never sent anywhere; password fields are never
+  learned from. English long-press edit actions: **V = paste latest
+  copy, C = copy, X = cut, A = select all**.
 - **Onboarding first screen (v2.4):** white, minimal, left-aligned
   design with three steps — Enable keyboard (opens system input
   method settings), Select K Board (opens the keyboard picker), and
@@ -71,6 +81,8 @@ no trackers.
 ## Privacy
 
 Typed text **never leaves the phone**. No analytics, no trackers.
+Learned words and word pairs (v2.5) are kept in the app's private
+storage on the phone only.
 
 Internet is used only for the settings app's update check and for GIF
 search when you open the GIF panel (the search words go to GifSnap).
@@ -94,7 +106,21 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 2.4 15` → `~/workspace/your_files/KBoard-2.4.apk`
+- Build: `./build-manual.sh 2.5 16` → `~/workspace/your_files/KBoard-2.5.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).
+
+## Dictionary data
+
+Bundled word lists (`app/src/main/assets/dict_bn.txt`,
+`dict_en.txt`) are adaptations of
+[hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords)
+(OpenSubtitles 2018; code MIT, content **CC BY-SA 4.0**), filtered
+and trimmed by `tools/build-dictionary.py`; as adaptations they are
+shared under **CC BY-SA 4.0**. Bengali next-word pairs
+(`bigram_bn.txt`) were counted by the same script from
+[Tatoeba](https://tatoeba.org/en/downloads) Bengali sentences
+(**CC BY 2.0 FR**). No data or code from the Akshara keyboard is
+used: its repository publishes no licence and no source/data (only
+a README and release APKs), so its dictionary could not be reused.

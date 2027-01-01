@@ -34,6 +34,13 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private int mode = KeyboardView.MODE_BN;
     private final StringBuilder avroBuffer = new StringBuilder();
     private Core.ClipboardStore clipStore;
+    // v2.5: bundled dictionary + next-word prediction + learning.
+    // Learned words/pairs live only in SharedPreferences on the phone.
+    private Core.Dict dictBn;
+    private Core.Dict dictEn;
+    private Core.Bigrams bigramsBn;
+    private Core.UserDict userBn;
+    private Core.UserDict userEn;
     private ClipboardManager clipboard;
     private boolean passwordField = false;
     // GIF search state (v1.6): the panel sits above a visible English
@@ -61,6 +68,42 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     };
 
     private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
+
+    /** Bundled dictionary asset lines; empty if unreadable (the
+     *  curated Words lists still work on their own). */
+    private List<String> assetLines(String name) {
+        List<String> out = new ArrayList<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(
+                new java.io.InputStreamReader(
+                        getAssets().open(name),
+                        java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null)
+                if (!line.trim().isEmpty()) out.add(line.trim());
+        } catch (Exception ignored) {}
+        return out;
+    }
+    private Core.UserDict userDict() {
+        return mode == KeyboardView.MODE_EN ? userEn : userBn;
+    }
+    private void saveUserDict() {
+        prefs().edit()
+            .putString("user_dict_bn", userBn.serialize())
+            .putString("user_dict_en", userEn.serialize())
+            .apply();
+    }
+    /** Learn a finished word and the pair before it (v2.5). Never in
+     *  password fields; stored only on this phone. */
+    void learnWord(String prev, String word) {
+        if (passwordField || gifMode || word == null) return;
+        String w = mode == KeyboardView.MODE_EN
+                ? word.trim().toLowerCase() : word.trim();
+        String p = prev == null ? null
+                : (mode == KeyboardView.MODE_EN
+                        ? prev.trim().toLowerCase() : prev.trim());
+        userDict().learn(p, w);
+        saveUserDict();
+    }
     private boolean darkTheme() { return prefs().getBoolean("dark", true); }
     private boolean keyBorders() { return prefs().getBoolean("key_borders", true); }
     private int touchSensitivity() {
@@ -71,6 +114,11 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         super.onCreate();
         mode = prefs().getInt("layout", KeyboardView.MODE_BN);
         clipStore = new Core.ClipboardStore(prefs().getString("clips", ""));
+        dictBn = new Core.Dict(Words.BENGALI, assetLines("dict_bn.txt"));
+        dictEn = new Core.Dict(Words.ENGLISH, assetLines("dict_en.txt"));
+        bigramsBn = new Core.Bigrams(assetLines("bigram_bn.txt"));
+        userBn = new Core.UserDict(prefs().getString("user_dict_bn", ""));
+        userEn = new Core.UserDict(prefs().getString("user_dict_en", ""));
         clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
             clipboard.addPrimaryClipChangedListener(this::captureCurrentClip);
@@ -227,34 +275,79 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     private String wordBeforeCursor() {
+        List<String> toks = tokensBeforeCursor();
         InputConnection c = ic();
         if (c == null) return "";
-        CharSequence before = c.getTextBeforeCursor(48, 0);
-        if (before == null) return "";
-        String s = before.toString();
-        int i = s.length();
-        while (i > 0) {
-            char ch = s.charAt(i - 1);
-            if (Character.isWhitespace(ch) || "।,.!?;:()[]{}\"'".indexOf(ch) >= 0) break;
-            i--;
+        CharSequence before = c.getTextBeforeCursor(96, 0);
+        if (before == null || before.length() == 0) return "";
+        char last = before.charAt(before.length() - 1);
+        if (Character.isWhitespace(last)
+                || "।,.!?;:()[]{}\"'".indexOf(last) >= 0) return "";
+        return toks.isEmpty() ? "" : toks.get(toks.size() - 1);
+    }
+
+    /** Word tokens before the cursor, oldest first. */
+    private List<String> tokensBeforeCursor() {
+        List<String> out = new ArrayList<>();
+        InputConnection c = ic();
+        if (c == null) return out;
+        CharSequence before = c.getTextBeforeCursor(160, 0);
+        if (before == null) return out;
+        for (String t : before.toString().split("[\\s।,.!?;:()\\[\\]{}\"']+"))
+            if (!t.isEmpty()) out.add(t);
+        return out;
+    }
+    /** The finished word before the current prefix, for prediction. */
+    private String prevWord() {
+        List<String> toks = tokensBeforeCursor();
+        if (toks.isEmpty()) return null;
+        String cur = wordBeforeCursor();
+        if (!cur.isEmpty())
+            return toks.size() >= 2 ? toks.get(toks.size() - 2) : null;
+        return toks.get(toks.size() - 1);
+    }
+    /** Learn the word being finished right now (space/enter/punct). */
+    private void learnCurrentWord() {
+        if (passwordField || gifMode) return;
+        String word;
+        String prev;
+        if (mode == KeyboardView.MODE_AVRO && avroBuffer.length() > 0) {
+            word = Core.avro(avroBuffer.toString());
+            List<String> toks = tokensBeforeCursor();
+            // Last token is the composing Bengali word itself.
+            prev = toks.size() >= 2 ? toks.get(toks.size() - 2) : null;
+        } else {
+            word = wordBeforeCursor();
+            prev = prevWord();
         }
-        return s.substring(i);
+        if (word != null && word.length() >= 2) learnWord(prev, word);
     }
 
     private void updateSuggestions() {
         if (keyboard == null) return;
-        if (gifMode) { keyboard.setSuggestions(new ArrayList<>()); return; }
-        if (passwordField) { keyboard.setSuggestions(new ArrayList<>()); return; }
+        if (gifMode || passwordField) {
+            keyboard.setSuggestions(new ArrayList<>());
+            return;
+        }
         List<String> out = new ArrayList<>();
         if (mode == KeyboardView.MODE_AVRO && avroBuffer.length() > 0) {
             String bn = Core.avro(avroBuffer.toString());
             out.add(bn);
-            for (String s : Core.suggest(Words.BENGALI, bn, 4))
+            for (String s : dictBn.suggest(bn, userBn, 4))
                 if (!out.contains(s)) out.add(s);
-        } else if (mode == KeyboardView.MODE_BN) {
-            out = Core.suggest(Words.BENGALI, wordBeforeCursor(), 3);
+        } else if (mode == KeyboardView.MODE_BN
+                || mode == KeyboardView.MODE_AVRO) {
+            String cur = wordBeforeCursor();
+            if (!cur.isEmpty()) out = dictBn.suggest(cur, userBn, 3);
+            else out = Core.predictNext(prevWord(), dictBn, bigramsBn,
+                    userBn, 3);
         } else if (mode == KeyboardView.MODE_EN) {
-            out = Core.suggest(Words.ENGLISH, wordBeforeCursor(), 3);
+            String cur = wordBeforeCursor();
+            if (!cur.isEmpty()) out = dictEn.suggest(cur, userEn, 3);
+            else out = Core.predictNext(
+                    prevWord() == null ? null
+                            : prevWord().toLowerCase(),
+                    dictEn, null, userEn, 3);
         }
         while (out.size() > 3) out.remove(out.size() - 1);
         keyboard.setSuggestions(out);
@@ -276,6 +369,9 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             avroBuffer.append(text);
             c.setComposingText(Core.avro(avroBuffer.toString()), 1);
         } else {
+            if (text.length() == 1
+                    && "।,.!?;:".indexOf(text.charAt(0)) >= 0)
+                learnCurrentWord();
             commitAvro();
             c.commitText(text, 1);
         }
@@ -327,6 +423,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         }
         InputConnection c = ic();
         if (c == null) return;
+        learnCurrentWord();
         commitAvro();
         c.commitText(" ", 1);
         updateSuggestions();
@@ -336,6 +433,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (gifMode) { runGifSearch(); return; }
         InputConnection c = ic();
         if (c == null) return;
+        learnCurrentWord();
         commitAvro();
         EditorInfo info = getCurrentInputEditorInfo();
         int action = info != null ? info.imeOptions & EditorInfo.IME_MASK_ACTION : 0;
@@ -363,6 +461,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (gifMode) return;
         InputConnection c = ic();
         if (c == null) return;
+        learnWord(prevWord(), word);
         if (mode == KeyboardView.MODE_AVRO && avroBuffer.length() > 0) {
             avroBuffer.setLength(0);
             c.commitText(word + " ", 1);
@@ -371,6 +470,31 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             if (!cur.isEmpty()) c.deleteSurroundingText(cur.length(), 0);
             c.commitText(word + " ", 1);
         }
+        updateSuggestions();
+    }
+
+    /** English long-press V/C/X/A (v2.5): paste latest copy, copy,
+     *  cut, select all — through the editor's own actions, so they
+     *  work in any app that supports them. */
+    @Override public void onEditAction(String action) {
+        if (gifMode || action == null) return;
+        InputConnection c = ic();
+        if (c == null) return;
+        commitAvro();
+        try {
+            if ("Paste".equals(action)) {
+                pasteLatest();
+                return;
+            } else if ("Copy".equals(action)) {
+                if (c.performContextMenuAction(android.R.id.copy))
+                    captureCurrentClip();
+            } else if ("Cut".equals(action)) {
+                if (c.performContextMenuAction(android.R.id.cut))
+                    captureCurrentClip();
+            } else if ("Select all".equals(action)) {
+                c.performContextMenuAction(android.R.id.selectAll);
+            }
+        } catch (Exception ignored) {}
         updateSuggestions();
     }
 
