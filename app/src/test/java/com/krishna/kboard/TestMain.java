@@ -231,7 +231,12 @@ public class TestMain {
         ks.reset();
 
         // Toolbar / voice / GIF (v1.5)
-        ok("toolbar buttons 6", Core.TOOLBAR.length == 6);
+        ok("toolbar buttons 7", Core.TOOLBAR.length == 7);
+        ok("sensitivity clamp low", Core.clampSensitivity(0) == 1);
+        ok("sensitivity clamp high", Core.clampSensitivity(9) == 5);
+        ok("sensitivity delay decreases", Core.longPressDelayMs(5) < Core.longPressDelayMs(1));
+        ok("sensitivity hit area grows", Core.hitExpandDp(5) > Core.hitExpandDp(1));
+        ok("sensitivity swipe threshold drops", Core.swipeThresholdDp(5) < Core.swipeThresholdDp(1));
         eq("toolbar GIF label", "GIF", Core.TOOLBAR[2]);
         ok("toolbar when no suggestions", Core.showToolbar(0, false));
         ok("suggestions replace toolbar", !Core.showToolbar(3, false));

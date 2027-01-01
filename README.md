@@ -23,10 +23,17 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
   (stays on the phone), Bengali digits.
 - **Symbols page** matches Gboard: `1-0`, `@ # $ _ & - + ( ) /`,
   `=\< * " ' : ; ! ?`, bottom `ABC , 12/34 English .` enter.
-  `12/34` (or `=\<`) opens Gboard's **number pad** (v1.9): left strip
-  `+ - * /`, grid `1 2 3 % / 4 5 6 space / 7 8 9 delete`, bottom
-  `ABC , !?# 0 = .` enter. Bengali mirrors it with Bengali digits;
-  brackets and rarer signs are on long-press of related keys.
+  `12/34` (or `=\<`) opens Gboard's **number pad**: narrow tall left
+  strip `+ - * /`, wide digit keys `1 2 3 % / 4 5 6 space /
+  7 8 9 delete`, bottom `ABC , !?# 0 = .` enter with oval ABC and
+  red enter keys (v2.1, demo-exact). Bengali mirrors it with Bengali
+  digits; brackets and rarer signs are on long-press of related keys.
+- **Side padding (v2.1):** equal margins on both sides of every
+  layout, so edge keys never clip or stick out.
+- **Touch sensitivity (v2.1):** 5-step settings slider (default
+  middle-high). Higher = larger effective touch area into the gaps,
+  shorter long-press delay, smaller swipe threshold; lower = fewer
+  accidental presses.
 - Long-press the spacebar to switch layouts; slide on the spacebar or the
   cursor key to move the cursor.
 - **Gboard-like height (v1.7):** ~330dp total including the toolbar,
@@ -34,7 +41,8 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
 - **Key borders (v2.0):** Gboard-style toggle in settings and the
   menu. ON = rounded box per key with gaps (default), OFF = flat
   letters on the background.
-- **Gboard-style top toolbar:** menu, emoji, GIF, clipboard, settings,
+- **Gboard-style top toolbar (white outline icons, v2.1):** menu,
+  emoji, GIF, sparkle, clipboard, settings,
   voice typing in Bengali. The GIF panel keeps an English keyboard below
   the search box; type a word and tap search.
 

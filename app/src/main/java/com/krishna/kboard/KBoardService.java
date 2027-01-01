@@ -62,6 +62,9 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
     private boolean darkTheme() { return prefs().getBoolean("dark", true); }
     private boolean keyBorders() { return prefs().getBoolean("key_borders", true); }
+    private int touchSensitivity() {
+        return Core.clampSensitivity(prefs().getInt("touch_sensitivity", 4));
+    }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -107,6 +110,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         keyboard.setListener(this);
         keyboard.setDark(darkTheme());
         keyboard.setKeyBorders(keyBorders());
+        keyboard.setSensitivity(touchSensitivity());
         keyboard.setMode(mode);
 
         container.addView(panel, new LinearLayout.LayoutParams(-1, dp(330)));
@@ -129,6 +133,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (keyboard != null) {
             keyboard.setDark(darkTheme());
             keyboard.setKeyBorders(keyBorders());
+            keyboard.setSensitivity(touchSensitivity());
             keyboard.setMode(mode);
             updateSuggestions();
         }

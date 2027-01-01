@@ -62,7 +62,9 @@ public class KeyboardView extends View {
     // OFF = flat letters on the background (bottom-row pills stay,
     // like Gboard). Default ON so Krishna sees it after updating.
     private boolean keyBorders = true;
+    private int sensitivity = 4; // 1..5, default middle-high
     private List<List<Key>> rows = new ArrayList<>();
+    private List<Key> numpadLeftKeys = new ArrayList<>();
     private List<String> suggestions = new ArrayList<>();
     private boolean toolbarForced = false;
     // GIF search: keys type into the search box above, so the suggestion/
@@ -98,6 +100,13 @@ public class KeyboardView extends View {
     public void setDark(boolean d) { dark = d; invalidate(); }
     public void setKeyBorders(boolean b) { keyBorders = b; invalidate(); }
     public boolean isKeyBorders() { return keyBorders; }
+    public void setSensitivity(int level) { sensitivity = Core.clampSensitivity(level); }
+    public int getSensitivity() { return sensitivity; }
+    /** For tests: label of key hit at dp coordinates, or null. */
+    public String debugKeyLabelAt(float xDp, float yDp) {
+        Key k = keyAt(dp(xDp), dp(yDp));
+        return k == null ? null : k.label;
+    }
 
     public void setMode(int m) {
         mode = m; symPage = 0; shifted = false; capsLock = false; karState.reset();
@@ -171,15 +180,44 @@ public class KeyboardView extends View {
     }
 
     private void layoutKeys(int w) {
+        // Symmetric side padding (v2.1): edge keys sit fully inside
+        // the screen with equal margins, never clipped/sticking out.
+        float margin = dp(6);
         float y = stripH();
+        if (symPage == 2) {
+            // Number pad per approved demo: narrow tall left strip
+            // (+ - * / stacked), wide digit keys, bottom row below.
+            float stripW = dp(45);
+            float stripTop = y + dp(3);
+            float stripBottom = y + 3 * rowH() - dp(3);
+            float segH = (stripBottom - stripTop) / 4f;
+            for (int i = 0; i < numpadLeftKeys.size(); i++) {
+                numpadLeftKeys.get(i).rect.set(margin, stripTop + i * segH,
+                        margin + stripW, stripTop + (i + 1) * segH);
+            }
+            for (int r = 0; r < rows.size(); r++) {
+                List<Key> row = rows.get(r);
+                float total = 0;
+                for (Key k : row) total += k.weight;
+                float x = r < 3 ? margin + stripW + dp(4) : margin;
+                float avail = w - x - margin;
+                for (Key k : row) {
+                    float kw = avail * k.weight / total;
+                    k.rect.set(x + dp(2), y + dp(3), x + kw - dp(2), y + rowH() - dp(3));
+                    x += kw;
+                }
+                y += rowH();
+            }
+            return;
+        }
         for (List<Key> row : rows) {
             float total = 0;
             for (Key k : row) total += k.weight;
-            float x = dp(2);
-            float avail = w - dp(4);
+            float x = margin;
+            float avail = w - 2 * margin;
             for (Key k : row) {
                 float kw = avail * k.weight / total;
-                k.rect.set(x, y + dp(2), x + kw - dp(4), y + rowH() - dp(2));
+                k.rect.set(x + dp(2), y + dp(2), x + kw - dp(2), y + rowH() - dp(2));
                 x += kw;
             }
             y += rowH();
@@ -205,8 +243,8 @@ public class KeyboardView extends View {
         List<Key> r = new ArrayList<>();
         r.add(new Key(symLabel, A_SYM, 1.4f));
         r.add(ch(","));
-        r.add(new Key("😊", A_EMOJI, 1f));
-        if (!cursorKey) r.add(new Key("🌐", A_GLOBE, 1f));
+        r.add(new Key("☺\uFE0E", A_EMOJI, 1f));
+        if (!cursorKey) r.add(new Key("◎", A_GLOBE, 1f));
         r.add(new Key(spaceLabel, A_SPACE, 3.6f));
         if (cursorKey) r.add(new Key("⇤⇥", A_CURSOR, 1f));
         r.add(ch(punct));
@@ -216,6 +254,7 @@ public class KeyboardView extends View {
 
     private void rebuild() {
         rows = new ArrayList<>();
+        numpadLeftKeys = new ArrayList<>();
         if (symPage > 0) { buildSymbols(); return; }
         if (mode == MODE_BN) {
             // Top row: vowels, or the just-typed consonant's kar forms.
@@ -347,32 +386,33 @@ public class KeyboardView extends View {
     }
 
     private void buildNumberPad(boolean bn) {
+        // Approved demo (v2.1): left strip holds + - * / stacked in
+        // one tall column; grid rows carry only digits + %/space/del;
+        // bottom row is exactly ABC/কখগ , !?# 0/০ = ./। enter.
+        for (String label : Core.NUMPAD_LEFT) numpadLeftKeys.add(ch(label));
         String[][] grid = bn ? Core.NUMPAD_GRID_BN : Core.NUMPAD_GRID_EN;
         for (int r = 0; r < 3; r++) {
             List<Key> row = new ArrayList<>();
-            Key left = ch(Core.NUMPAD_LEFT[r]);
-            left.weight = 0.85f;
-            row.add(left);
-            for (String label : grid[r]) {
+            for (int c = 0; c < grid[r].length; c++) {
+                String label = grid[r][c];
                 Key k;
-                if (label.equals("⌫")) k = new Key("⌫", A_DEL, 1.15f);
-                else if (label.equals("␣")) k = new Key("␣", A_SPACE, 1.15f);
-                else { k = ch(label); k.weight = 1.15f; }
+                float weight = c == 3 ? 0.8f : 1.15f;
+                if (label.equals("⌫")) k = new Key("⌫", A_DEL, weight);
+                else if (label.equals("␣")) k = new Key("␣", A_SPACE, weight);
+                else { k = ch(label); k.weight = weight; }
                 row.add(k);
             }
             rows.add(row);
         }
         List<Key> bottom = new ArrayList<>();
-        Key slash = ch(Core.NUMPAD_LEFT[3]); slash.weight = 0.85f;
-        bottom.add(slash);
-        bottom.add(new Key(bn ? "কখগ" : "ABC", A_SYM, 1.25f));
-        Key comma = ch(","); comma.weight = 0.65f; bottom.add(comma);
-        bottom.add(new Key("!?#", A_SYM2, 0.9f));
-        Key zero = ch(bn ? "০" : "0"); zero.weight = 1.15f; bottom.add(zero);
-        Key eq = ch("="); eq.weight = 0.65f; bottom.add(eq);
+        bottom.add(new Key(bn ? "কখগ" : "ABC", A_SYM, 1.4f));
+        Key comma = ch(","); comma.weight = 0.7f; bottom.add(comma);
+        bottom.add(new Key("!?#", A_SYM2, 0.95f));
+        Key zero = ch(bn ? "০" : "0"); zero.weight = 1.4f; bottom.add(zero);
+        Key eq = ch("="); eq.weight = 0.7f; bottom.add(eq);
         Key punct = ch(bn || mode == MODE_AVRO ? "।" : ".");
-        punct.weight = 0.65f; bottom.add(punct);
-        bottom.add(new Key("⏎", A_ENTER, 1.1f));
+        punct.weight = 0.7f; bottom.add(punct);
+        bottom.add(new Key("⏎", A_ENTER, 1.4f));
         rows.add(bottom);
         if (getWidth() > 0) layoutKeys(getWidth());
     }
@@ -388,6 +428,83 @@ public class KeyboardView extends View {
     }
 
     // ---------- drawing ----------
+    /** White outline toolbar icons like Gboard (v2.1 demo):
+     *  grid, smiley, GIF, sparkle-pen, clipboard, gear, mic. */
+    private void drawToolbarIcon(Canvas canvas, int idx, float cx, float cy, int color) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(color);
+        float u = dp(1);
+        switch (idx) {
+            case 0: // 2x2 grid
+                p.setStyle(Paint.Style.FILL);
+                float s = 7 * u, g = 3 * u;
+                for (int r = 0; r < 2; r++) for (int c = 0; c < 2; c++)
+                    canvas.drawRoundRect(new RectF(cx - s - g / 2 + c * (s + g),
+                            cy - s - g / 2 + r * (s + g),
+                            cx - g / 2 + c * (s + g), cy - g / 2 + r * (s + g)),
+                            2 * u, 2 * u, p);
+                break;
+            case 1: // smiley outline
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u);
+                canvas.drawCircle(cx, cy, 11 * u, p);
+                p.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(cx - 4 * u, cy - 3 * u, 1.6f * u, p);
+                canvas.drawCircle(cx + 4 * u, cy - 3 * u, 1.6f * u, p);
+                p.setStyle(Paint.Style.STROKE);
+                canvas.drawArc(new RectF(cx - 6 * u, cy - 4 * u, cx + 6 * u, cy + 7 * u),
+                        20, 140, false, p);
+                break;
+            case 2:
+                textPaint.setColor(color);
+                drawFitted(canvas, "GIF", cx, cy, dp(52), dp(16));
+                break;
+            case 3: // sparkle + pen
+                p.setStyle(Paint.Style.FILL);
+                android.graphics.Path star = new android.graphics.Path();
+                float sx = cx - 7 * u, sy = cy - 5 * u, r1 = 8 * u, r2 = 2.5f * u;
+                for (int i = 0; i < 8; i++) {
+                    float ang = (float) (Math.PI / 4 * i - Math.PI / 2);
+                    float rr = i % 2 == 0 ? r1 : r2;
+                    float px = sx + rr * (float) Math.cos(ang);
+                    float py = sy + rr * (float) Math.sin(ang);
+                    if (i == 0) star.moveTo(px, py); else star.lineTo(px, py);
+                }
+                star.close();
+                canvas.drawPath(star, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * u);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                canvas.drawLine(cx + 1 * u, cy + 9 * u, cx + 11 * u, cy - 7 * u, p);
+                canvas.drawLine(cx - 1 * u, cy + 12 * u, cx + 9 * u, cy + 12 * u, p);
+                break;
+            case 4: // clipboard outline
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u);
+                canvas.drawRoundRect(new RectF(cx - 8 * u, cy - 10 * u, cx + 8 * u, cy + 12 * u),
+                        2 * u, 2 * u, p);
+                canvas.drawRoundRect(new RectF(cx - 4 * u, cy - 13 * u, cx + 4 * u, cy - 7 * u),
+                        2 * u, 2 * u, p);
+                canvas.drawLine(cx - 4 * u, cy - 1 * u, cx + 4 * u, cy - 1 * u, p);
+                canvas.drawLine(cx - 4 * u, cy + 4 * u, cx + 4 * u, cy + 4 * u, p);
+                canvas.drawLine(cx - 4 * u, cy + 9 * u, cx + 4 * u, cy + 9 * u, p);
+                break;
+            case 5: // gear
+                textPaint.setColor(color);
+                drawFitted(canvas, "⚙", cx, cy, dp(34), dp(26));
+                break;
+            default: // mic in circle
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(dark ? 0xFF2E2E2E : 0xFFDDDDDD);
+                canvas.drawCircle(cx, cy, 14 * u, p);
+                p.setColor(color);
+                canvas.drawRoundRect(new RectF(cx - 3.5f * u, cy - 9 * u, cx + 3.5f * u, cy + 3 * u),
+                        3.5f * u, 3.5f * u, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u);
+                canvas.drawArc(new RectF(cx - 7 * u, cy - 5 * u, cx + 7 * u, cy + 7 * u),
+                        0, 180, false, p);
+                canvas.drawLine(cx, cy + 7 * u, cx, cy + 11 * u, p);
+                break;
+        }
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         int bgColor = dark ? 0xFF0A0A0A : 0xFFF2F2F2;
         int keyColor = dark ? 0xFF232323 : 0xFFFFFFFF;
@@ -405,15 +522,13 @@ public class KeyboardView extends View {
         } else if (toolbarVisible()) {
             float cell = getWidth() / (float) Core.TOOLBAR.length;
             for (int i = 0; i < Core.TOOLBAR.length; i++) {
-                textPaint.setColor(textColor);
-                drawFitted(canvas, Core.TOOLBAR[i], cell * (i + 0.5f),
-                        stripH() / 2, cell - dp(8),
-                        Core.TOOLBAR[i].equals("GIF") ? dp(16) : dp(20));
+                drawToolbarIcon(canvas, i, cell * (i + 0.5f),
+                        stripH() / 2, textColor);
             }
         } else {
             float menuW = dp(52);
             textPaint.setColor(textColor);
-            drawFitted(canvas, "\u25A6", menuW / 2, stripH() / 2, menuW - dp(8), dp(20));
+            drawToolbarIcon(canvas, 0, menuW / 2, stripH() / 2, textColor);
             float stripW = getWidth() - menuW;
             for (int i = 0; i < 3; i++) {
                 float cx = menuW + stripW * (i + 0.5f) / 3f;
@@ -427,6 +542,37 @@ public class KeyboardView extends View {
                     canvas.drawRect(menuW + stripW * i / 3f, dp(10),
                             menuW + stripW * i / 3f + 1, stripH() - dp(10), subPaint);
                 }
+            }
+        }
+
+        // Number-pad left strip: one tall rounded column with a
+        // divider line, symbols stacked (approved demo).
+        if (symPage == 2 && !numpadLeftKeys.isEmpty()) {
+            RectF first = numpadLeftKeys.get(0).rect;
+            RectF last = numpadLeftKeys.get(numpadLeftKeys.size() - 1).rect;
+            RectF strip = new RectF(first.left, first.top, first.right, last.bottom);
+            keyPaint.setStyle(Paint.Style.FILL);
+            keyPaint.setColor(dark ? 0xFF232323 : 0xFFFFFFFF);
+            canvas.drawRoundRect(strip, dp(9), dp(9), keyPaint);
+            if (keyBorders) {
+                keyPaint.setStyle(Paint.Style.STROKE);
+                keyPaint.setStrokeWidth(dp(1));
+                keyPaint.setColor(dark ? 0xFF383838 : 0xFFCCCCCC);
+                canvas.drawRoundRect(strip, dp(9), dp(9), keyPaint);
+                keyPaint.setStyle(Paint.Style.FILL);
+            }
+            subPaint.setColor(subColor);
+            float divX = strip.right - dp(9);
+            canvas.drawRect(divX, strip.top + dp(10), divX + dp(1),
+                    strip.bottom - dp(10), subPaint);
+            for (Key k : numpadLeftKeys) {
+                if (k == pressed) {
+                    keyPaint.setColor(dark ? 0xFF3A3A3A : 0xFFCCCCCC);
+                    canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
+                }
+                textPaint.setColor(textColor);
+                drawFitted(canvas, k.label, k.rect.centerX() - dp(5),
+                        k.rect.centerY(), k.rect.width() - dp(14), dp(20));
             }
         }
 
@@ -444,13 +590,15 @@ public class KeyboardView extends View {
                             : active ? 0xFFE5252A
                             : k.action == A_ENTER ? 0xFFE5252A
                             : special ? specialColor : keyColor);
-                    canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
+                    float radius = symPage == 2 && (k.action == A_SYM
+                            || k.action == A_ENTER) ? k.rect.height() / 2 : dp(9);
+                    canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
                     if (keyBorders && k != pressed && !active
                             && k.action != A_ENTER) {
                         keyPaint.setStyle(Paint.Style.STROKE);
                         keyPaint.setStrokeWidth(dp(1));
                         keyPaint.setColor(dark ? 0xFF383838 : 0xFFCCCCCC);
-                        canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
+                        canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
                         keyPaint.setStyle(Paint.Style.FILL);
                     }
                 }
@@ -504,10 +652,23 @@ public class KeyboardView extends View {
 
     // ---------- touch ----------
     private Key keyAt(float x, float y) {
-        for (List<Key> row : rows)
-            for (Key k : row)
-                if (k.action != -1 && k.rect.contains(x, y)) return k;
-        return null;
+        // Sensitivity expands each key's effective touch area into
+        // the gaps; overlaps resolve to the nearest key centre.
+        float expand = dp(Core.hitExpandDp(sensitivity));
+        Key best = null;
+        float bestDist = Float.MAX_VALUE;
+        java.util.List<Key> all = new ArrayList<>(numpadLeftKeys);
+        for (List<Key> row : rows) all.addAll(row);
+        for (Key k : all) {
+            if (k.action == -1) continue;
+            if (x >= k.rect.left - expand && x <= k.rect.right + expand
+                    && y >= k.rect.top - expand && y <= k.rect.bottom + expand) {
+                float dx = x - k.rect.centerX(), dy = y - k.rect.centerY();
+                float dist = dx * dx + dy * dy;
+                if (dist < bestDist) { bestDist = dist; best = k; }
+            }
+        }
+        return best;
     }
 
     private final Runnable deleteRepeat = new Runnable() {
@@ -558,12 +719,13 @@ public class KeyboardView extends View {
                     if (toolbarVisible()) {
                         int idx = (int) (x / (getWidth() / (float) Core.TOOLBAR.length));
                         if (listener != null) {
-                            switch (Math.max(0, Math.min(5, idx))) {
+                            switch (Math.max(0, Math.min(6, idx))) {
                                 case 0: listener.onMenu(); break;
                                 case 1: karState.reset(); rebuild(); listener.onEmoji(); break;
                                 case 2: listener.onGif(); break;
-                                case 3: karState.reset(); rebuild(); listener.onClipboard(); break;
-                                case 4: listener.onSettings(); break;
+                                case 3: listener.onMenu(); break; // sparkle: menu
+                                case 4: karState.reset(); rebuild(); listener.onClipboard(); break;
+                                case 5: listener.onSettings(); break;
                                 default: listener.onVoice(); break;
                             }
                         }
@@ -580,7 +742,7 @@ public class KeyboardView extends View {
                 pressed = keyAt(x, y);
                 if (pressed != null) {
                     if (listener != null) listener.onPressFeedback();
-                    handler.postDelayed(longPressRunnable, 380);
+                    handler.postDelayed(longPressRunnable, Core.longPressDelayMs(sensitivity));
                 }
                 invalidate();
                 return true;
@@ -603,7 +765,7 @@ public class KeyboardView extends View {
                 } else if (pressed != null && (pressed.action == A_SPACE
                         || pressed.action == A_CURSOR) && !longFired) {
                     float dx = x - lastSpaceX;
-                    if (Math.abs(dx) > dp(22)) {
+                    if (Math.abs(dx) > dp(Core.swipeThresholdDp(sensitivity))) {
                         spaceSwiped = true;
                         karState.reset(); rebuild();
                         handler.removeCallbacks(longPressRunnable);

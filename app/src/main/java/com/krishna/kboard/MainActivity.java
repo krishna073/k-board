@@ -11,6 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -95,6 +96,19 @@ public class MainActivity extends Activity {
         borders.setOnCheckedChangeListener((b, checked) ->
                 prefs().edit().putBoolean("key_borders", checked).apply());
         root.addView(borders);
+        root.addView(text("টাচ সেনসিটিভিটি: কম — বেশি", 16, fg, false));
+        SeekBar sensitivity = new SeekBar(this);
+        sensitivity.setMax(4);
+        sensitivity.setProgress(Core.clampSensitivity(
+                prefs().getInt("touch_sensitivity", 4)) - 1);
+        sensitivity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                prefs().edit().putInt("touch_sensitivity", progress + 1).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        root.addView(sensitivity);
 
         root.addView(text("আপডেট", 18, fg, true));
         Button update = new Button(this);

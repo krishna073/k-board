@@ -411,7 +411,7 @@ public final class Core {
             {"@", "#", "৳", "_", "&", "-", "+", "(", ")", "/"};
     public static final String[] SYM1_ROW3 =
             {"*", "\"", "'", ":", ";", "!", "?"};
-    // Page 2 (v1.9) is Gboard's number pad, opened by =\< or 12/34:
+    // Page 2 is Gboard's number pad (v1.9, demo-exact v2.1), opened by =\< or 12/34:
     // left strip + - * /, grid 1 2 3 % / 4 5 6 space / 7 8 9 delete,
     // bottom ABC , !?# 0 = . enter. Bengali digits mirror it.
     public static final String[] NUMPAD_LEFT = {"+", "-", "*", "/"};
@@ -420,9 +420,27 @@ public final class Core {
     public static final String[][] NUMPAD_GRID_BN = {
             {"১", "২", "৩", "%"}, {"৪", "৫", "৬", "␣"}, {"৭", "৮", "৯", "⌫"}};
 
+    // ---------- Touch sensitivity (v2.1) ----------
+    // Level 1..5 (default 4, middle-high): higher = larger effective
+    // touch area into the gaps, shorter long-press delay, smaller
+    // swipe threshold; lower = fewer accidental presses.
+    public static int clampSensitivity(int level) {
+        return Math.max(1, Math.min(5, level));
+    }
+    public static int longPressDelayMs(int level) {
+        return new int[]{520, 450, 380, 300, 220}[clampSensitivity(level) - 1];
+    }
+    public static float hitExpandDp(int level) {
+        return new float[]{0f, 2f, 4f, 6f, 9f}[clampSensitivity(level) - 1];
+    }
+    public static float swipeThresholdDp(int level) {
+        return new float[]{34f, 28f, 22f, 16f, 12f}[clampSensitivity(level) - 1];
+    }
+
     // ---------- Toolbar / voice / GIF (v1.5) ----------
+    // Toolbar slots (v2.1: drawn as white outline icons, Gboard-style).
     public static final String[] TOOLBAR =
-            {"\u25A6", "\uD83D\uDE0A", "GIF", "\uD83D\uDCCB", "\u2699\uFE0F", "\uD83C\uDFA4"};
+            {"menu", "emoji", "GIF", "sparkle", "clipboard", "settings", "voice"};
     /** Toolbar shows when there are no suggestions, or when forced via \u25A6. */
     public static boolean showToolbar(int suggestionCount, boolean forced) {
         return forced || suggestionCount <= 0;

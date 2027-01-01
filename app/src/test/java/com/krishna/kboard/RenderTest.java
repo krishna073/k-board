@@ -6,6 +6,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Switch;
+import android.widget.SeekBar;
 import android.view.ViewGroup;
 import android.content.SharedPreferences;
 import org.junit.Test;
@@ -427,10 +428,10 @@ public class RenderTest {
         tapKey(kv, 30, 174, t);
         assertEquals(2, kv.debugSymPage());
         assertEquals(Arrays.asList(
-                "+ 1 2 3 %",
-                "- 4 5 6 ␣",
-                "* 7 8 9 ⌫",
-                "/ ABC , !?# 0 = . ⏎"), kv.debugRowLabels());
+                "1 2 3 %",
+                "4 5 6 ␣",
+                "7 8 9 ⌫",
+                "ABC , !?# 0 = . ⏎"), kv.debugRowLabels());
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
@@ -438,7 +439,7 @@ public class RenderTest {
         assertEquals(330, Math.round(kv.getMeasuredHeight() / d));
         renderView(kv, 412, "kboard-symbols2.png");
         // Tap !?# (bottom row) -> back to symbols page 1.
-        tapKey(kv, 183, 290, t + 200);
+        tapKey(kv, 148, 290, t + 200);
         assertEquals(1, kv.debugSymPage());
         // Tap 12/34 (bottom) -> number pad again.
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
@@ -450,7 +451,7 @@ public class RenderTest {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
         // Tap ABC (bottom row) -> back to letters.
-        tapKey(kv, 84, 290, t + 600);
+        tapKey(kv, 44, 290, t + 600);
         assertEquals(0, kv.debugSymPage());
 
         // Bengali symbols mirror the structure with Bengali digits + ৳.
@@ -463,10 +464,16 @@ public class RenderTest {
                 "কখগ , 12/34 বাংলা . ⏎"), kv.debugRowLabels());
         kv.debugShowSymbols(2);
         assertEquals(Arrays.asList(
-                "+ ১ ২ ৩ %",
-                "- ৪ ৫ ৬ ␣",
-                "* ৭ ৮ ৯ ⌫",
-                "/ কখগ , !?# ০ = । ⏎"), kv.debugRowLabels());
+                "১ ২ ৩ %",
+                "৪ ৫ ৬ ␣",
+                "৭ ৮ ৯ ⌫",
+                "কখগ , !?# ০ = । ⏎"), kv.debugRowLabels());
+        kv.setSuggestions(new ArrayList<String>());
+        renderView(kv, 412, "kboard-numpad-bn.png");
+        kv.setMode(KeyboardView.MODE_EN);
+        kv.debugShowSymbols(2);
+        kv.setSuggestions(new ArrayList<String>());
+        renderView(kv, 412, "kboard-numpad-en.png");
     }
 
     @Test public void avroThroughServiceBufferLogic() {
@@ -508,8 +515,8 @@ public class RenderTest {
         assertTrue("default ON", kv.isKeyBorders());
         renderView(kv, 412, "kboard-borders-on.png");
         Bitmap on = drawKv(kv);
-        // Inside first key box, away from glyph: strip 44dp + 6dp, x 8dp.
-        int onPixel = on.getPixel(8 * 3, 50 * 3);
+        // Inside first key box, away from glyph: strip 44dp + 6dp, x 12dp (inside side padding).
+        int onPixel = on.getPixel(12 * 3, 50 * 3);
         assertEquals(0xFF232323, onPixel);
 
         kv.setKeyBorders(false);
@@ -517,7 +524,7 @@ public class RenderTest {
         renderView(kv, 412, "kboard-borders-off.png");
         Bitmap off = drawKv(kv);
         assertEquals("flat: background shows through", 0xFF0A0A0A,
-                off.getPixel(8 * 3, 50 * 3));
+                off.getPixel(12 * 3, 50 * 3));
 
         // Settings switch reflects + writes the persisted pref.
         SharedPreferences prefs = RuntimeEnvironment.getApplication()
@@ -542,5 +549,48 @@ public class RenderTest {
         View input2 = svc.onCreateInputView();
         KeyboardView svcKv2 = (KeyboardView) ((ViewGroup) input2).getChildAt(1);
         assertTrue(svcKv2.isKeyBorders());
+    }
+
+    /** v2.1: touch sensitivity slider persists; hit area expands. */
+    @Test public void touchSensitivitySliderAndHitArea() throws Exception {
+        KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
+        kv.setMode(KeyboardView.MODE_BN);
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        // Point in the left side padding (x=2dp, first row centre):
+        // level 1 (no expansion) misses, level 5 hits first key.
+        kv.setSensitivity(1);
+        assertEquals(null, kv.debugKeyLabelAt(2, 67));
+        kv.setSensitivity(5);
+        assertEquals("অ", kv.debugKeyLabelAt(2, 67));
+        assertEquals(5, kv.getSensitivity());
+        kv.setSensitivity(99);
+        assertEquals(5, kv.getSensitivity());
+
+        SharedPreferences prefs = RuntimeEnvironment.getApplication()
+                .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().remove("touch_sensitivity").commit();
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).setup().get();
+        SeekBar bar = findSeekBar(act.getWindow().getDecorView());
+        assertTrue("slider present", bar != null);
+        assertEquals("default middle-high (level 4)", 3, bar.getProgress());
+        bar.setProgress(4);
+        assertEquals(5, prefs.getInt("touch_sensitivity", 0));
+        prefs.edit().remove("touch_sensitivity").commit();
+    }
+
+    static SeekBar findSeekBar(View v) {
+        if (v instanceof SeekBar) return (SeekBar) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                SeekBar r = findSeekBar(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
     }
 }
