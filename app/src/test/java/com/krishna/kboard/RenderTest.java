@@ -23,7 +23,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build6/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build7/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -240,6 +240,138 @@ public class RenderTest {
         assertFalse(kv.toolbarVisible());
         kv.debugShowToolbar();
         assertTrue(kv.toolbarVisible());
+    }
+
+    static android.widget.Button findButton(View v, String text) {
+        if (v instanceof android.widget.Button
+                && text.equals(((android.widget.Button) v).getText().toString()))
+            return (android.widget.Button) v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.widget.Button b = findButton(g.getChildAt(i), text);
+                if (b != null) return b;
+            }
+        }
+        return null;
+    }
+    static boolean findText(View v, String needle) {
+        if (v instanceof TextView
+                && ((TextView) v).getText().toString().contains(needle)) return true;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++)
+                if (findText(g.getChildAt(i), needle)) return true;
+        }
+        return false;
+    }
+    static void tapKey(KeyboardView kv, float xDp, float yDp, long t) {
+        float d = kv.getResources().getDisplayMetrics().density;
+        float top = kv.getTop();
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN,
+                xDp * d, yDp * d - top, 0));
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP,
+                xDp * d, yDp * d - top, 0));
+    }
+
+    /** Regression (v1.5): GIF panel hid the keyboard, so its search box
+     *  could not be typed into. v1.6 keeps an English keyboard under the
+     *  panel and routes key presses into the search box. */
+    @Test public void gifPanelIsTypeable() throws Exception {
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        svc.gifFetchEnabled = false; // build the search URL, no network
+        View input = svc.onCreateInputView();
+        android.view.ViewGroup container = (android.view.ViewGroup) input;
+        View panel = container.getChildAt(0);
+        KeyboardView kv = (KeyboardView) container.getChildAt(1);
+
+        svc.onGif();
+        ShadowLooper.idleMainLooper();
+        assertTrue(svc.gifModeActive());
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        assertEquals("keyboard must stay visible under GIF panel",
+                View.VISIBLE, kv.getVisibility());
+        assertEquals(KeyboardView.MODE_EN, kv.getMode());
+        assertTrue(kv.isSearchMode());
+        assertTrue(findText(input, "GIF খুঁজো"));
+
+        // Tap the search box (must not break anything), then type "cat"
+        // with real touches on the English keys below the panel.
+        renderView(input, 412, "kboard-gif-empty.png");
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        input.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        input.layout(0, 0, w, input.getMeasuredHeight());
+        float kbTopDp = kv.getTop() / d;
+        long t = 3000;
+        tapKey(kv, 164, kbTopDp + 140, t);        // c (row ⇧ z x c)
+        tapKey(kv, 44, kbTopDp + 84, t + 200);    // a (row a s d…)
+        tapKey(kv, 185, kbTopDp + 28, t + 400);   // t (row q w e r t)
+        assertEquals("cat", svc.gifQueryText());
+        assertTrue("search box shows typed query", findText(input, "cat▏"));
+        renderView(input, 412, "kboard-gif.png");
+
+        // Delete + space route to the query too.
+        svc.onDelete();
+        assertEquals("ca", svc.gifQueryText());
+        svc.onChar("t");
+        svc.onSpace();
+        svc.onChar("happy");
+        assertEquals("cat happy", svc.gifQueryText());
+        svc.onDelete(); svc.onDelete(); svc.onDelete();
+        svc.onDelete(); svc.onDelete(); svc.onDelete();
+        assertEquals("cat", svc.gifQueryText());
+
+        // খুঁজো button builds the Openverse search request.
+        android.widget.Button go = findButton(input, "খুঁজো");
+        assertNotNull(go);
+        go.performClick();
+        ShadowLooper.idleMainLooper();
+        assertNotNull(svc.lastGifSearchUrl);
+        assertTrue(svc.lastGifSearchUrl.contains("q=cat"));
+        assertTrue(svc.lastGifSearchUrl.contains("extension=gif"));
+        assertTrue(findText(input, "খুঁজছি"));
+
+        // Enter also searches.
+        svc.lastGifSearchUrl = null;
+        svc.onEnter();
+        assertNotNull(svc.lastGifSearchUrl);
+        assertTrue(svc.lastGifSearchUrl.contains("q=cat"));
+
+        // Back returns to the Bengali keyboard, panel gone.
+        android.widget.Button back = findButton(input, "← ফিরে যাও");
+        assertNotNull(back);
+        back.performClick();
+        ShadowLooper.idleMainLooper();
+        assertFalse(svc.gifModeActive());
+        assertEquals(View.GONE, panel.getVisibility());
+        assertEquals(View.VISIBLE, kv.getVisibility());
+        assertEquals(KeyboardView.MODE_BN, kv.getMode());
+        assertFalse(kv.isSearchMode());
+
+        // Other panels have no text field (tap-to-pick), so no focus issue:
+        // emoji/clipboard/menu replace the keyboard and back restores it.
+        svc.onGif();
+        assertTrue(svc.gifModeActive());
+        svc.onEmoji();
+        ShadowLooper.idleMainLooper();
+        assertFalse(svc.gifModeActive());
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        assertEquals(View.GONE, kv.getVisibility());
+        findButton(input, "← ফিরে যাও").performClick();
+        assertEquals(View.VISIBLE, kv.getVisibility());
+        svc.onClipboard();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        findButton(input, "← ফিরে যাও").performClick();
+        svc.onMenu();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        assertTrue(findText(input, "বাংলা লেআউট"));
+        findButton(input, "← ফিরে যাও").performClick();
+        assertEquals(View.VISIBLE, kv.getVisibility());
+        assertEquals(KeyboardView.MODE_BN, kv.getMode());
     }
 
     @Test public void avroThroughServiceBufferLogic() {

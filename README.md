@@ -27,6 +27,9 @@ phonetic, and English. Black-red theme, tiny (~50 KB), no ads, no trackers.
   ক্লিপবোর্ড (শুধু ফোনেই থাকে), বাংলা সংখ্যা ০–৯, ৳ সহ চিহ্নের পেজ।
 - স্পেসবার চেপে ধরে লেআউট বদল; স্পেসবার বা ⇤⇥ বাটনে স্লাইড করলে কার্সর সরে
   (⇤⇥ চাপলে বামে, চেপে ধরলে ডানে)।
+- **উপরে Gboard-এর মতো টুলবার:** ▦ মেনু, 😊 ইমোজি, GIF, 📋 ক্লিপবোর্ড,
+  ⚙️ সেটিংস, 🎤 ভয়েস (বাংলায় বলে লেখা)। GIF প্যানেল খুললে নিচে English
+  কিবোর্ড আসে — সার্চ বাক্সে লিখে খুঁজো বা ⏎ চাপলেই GIF খুঁজবে।
 
 ## গোপনীয়তা / Privacy
 
@@ -60,7 +63,7 @@ current keyboard. Later updates arrive in-app from the settings screen.
 ## বানানো / Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 1.5 6` → `~/workspace/your_files/KBoard-1.5.apk`
+- Build: `./build-manual.sh 1.6 7` → `~/workspace/your_files/KBoard-1.6.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

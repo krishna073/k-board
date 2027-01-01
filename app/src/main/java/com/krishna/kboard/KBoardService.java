@@ -36,6 +36,18 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private Core.ClipboardStore clipStore;
     private ClipboardManager clipboard;
     private boolean passwordField = false;
+    // GIF search state (v1.6): the panel sits above a visible English
+    // keyboard and key presses go into the search box, not the host app.
+    // (v1.5 hid the keyboard and put an EditText in the panel — inside an
+    // IME there is no keyboard left to type into it, so tapping did nothing.)
+    private boolean gifMode = false;
+    private int modeBeforeGif = KeyboardView.MODE_BN;
+    private final StringBuilder gifQuery = new StringBuilder();
+    private TextView gifQueryView;
+    private TextView gifStatus;
+    private GridLayout gifGrid;
+    String lastGifSearchUrl;          // for tests: last built search URL
+    boolean gifFetchEnabled = true;   // tests disable the network fetch
 
     static final String[] EMOJIS = {
         "😀","😁","😂","🤣","😊","😍","😘","😎","🤔","😴","😢","😭","😡","🥰","😇","🙂",
@@ -152,6 +164,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     private void updateSuggestions() {
         if (keyboard == null) return;
+        if (gifMode) { keyboard.setSuggestions(new ArrayList<>()); return; }
         if (passwordField) { keyboard.setSuggestions(new ArrayList<>()); return; }
         List<String> out = new ArrayList<>();
         if (mode == KeyboardView.MODE_AVRO && avroBuffer.length() > 0) {
@@ -170,6 +183,12 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     // ---------- KeyboardView.Listener ----------
     @Override public void onChar(String text) {
+        if (gifMode) {
+            if (text != null && !text.isEmpty() && gifQuery.length() < 60)
+                gifQuery.append(text);
+            refreshGifQueryView();
+            return;
+        }
         InputConnection c = ic();
         if (c == null) return;
         if (mode == KeyboardView.MODE_AVRO && text.length() == 1 &&
@@ -187,6 +206,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     /** Kar form chosen: replace just-typed consonant (ক → কা). Bengali only;
      *  the IME never touches the network. */
     @Override public void onReplace(String oldText, String newText) {
+        if (gifMode) { onChar(newText); return; }
         InputConnection c = ic();
         if (c == null) return;
         commitAvro();
@@ -197,6 +217,11 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onDelete() {
+        if (gifMode) {
+            if (gifQuery.length() > 0) gifQuery.deleteCharAt(gifQuery.length() - 1);
+            refreshGifQueryView();
+            return;
+        }
         InputConnection c = ic();
         if (c == null) return;
         if (avroBuffer.length() > 0) {
@@ -214,6 +239,13 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onSpace() {
+        if (gifMode) {
+            if (gifQuery.length() > 0
+                    && gifQuery.charAt(gifQuery.length() - 1) != ' ')
+                gifQuery.append(' ');
+            refreshGifQueryView();
+            return;
+        }
         InputConnection c = ic();
         if (c == null) return;
         commitAvro();
@@ -222,6 +254,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onEnter() {
+        if (gifMode) { runGifSearch(); return; }
         InputConnection c = ic();
         if (c == null) return;
         commitAvro();
@@ -238,6 +271,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onGlobe() {
+        if (gifMode) { hidePanel(); return; }
         commitAvro();
         mode = (mode + 1) % 3;
         prefs().edit().putInt("layout", mode).apply();
@@ -247,6 +281,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onSuggestion(String word) {
+        if (gifMode) return;
         InputConnection c = ic();
         if (c == null) return;
         if (mode == KeyboardView.MODE_AVRO && avroBuffer.length() > 0) {
@@ -261,6 +296,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onCursorMove(int dir) {
+        if (gifMode) return;
         InputConnection c = ic();
         if (c == null) return;
         commitAvro();
@@ -278,14 +314,40 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     // ---------- panels ----------
+    private void setPanelHeight(int heightDp) {
+        if (panel == null) return;
+        LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(-1, dp(heightDp));
+        panel.setLayoutParams(lp);
+    }
     private void hidePanel() {
+        exitGifMode();
         if (panel != null) panel.setVisibility(View.GONE);
         if (keyboard != null) keyboard.setVisibility(View.VISIBLE);
     }
+    /** Emoji/clipboard/menu panels replace the keyboard (tap-to-pick,
+     *  no typing needed inside them). */
     private void showPanel() {
+        exitGifMode();
+        setPanelHeight(334);
         if (panel != null) panel.setVisibility(View.VISIBLE);
         if (keyboard != null) keyboard.setVisibility(View.GONE);
     }
+    /** Leave GIF search: restore the layout the user was on. */
+    private void exitGifMode() {
+        if (!gifMode) return;
+        gifMode = false;
+        gifQuery.setLength(0);
+        gifQueryView = null; gifStatus = null; gifGrid = null;
+        if (keyboard != null) {
+            keyboard.setSearchMode(false);
+            keyboard.setMode(modeBeforeGif);
+            keyboard.requestLayout();
+        }
+        updateSuggestions();
+    }
+    boolean gifModeActive() { return gifMode; }
+    String gifQueryText() { return gifQuery.toString(); }
 
     private TextView panelHeader(String title) {
         LinearLayout bar = new LinearLayout(this);
@@ -495,38 +557,75 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     // ---------- GIF panel (Openverse, no key; anonymous rate-limited) ----------
+    // v1.6: compact panel above a visible English keyboard; key presses
+    // are routed into the search box (see onChar/onDelete/onSpace/onEnter).
     @Override public void onGif() {
-        if (panelContent == null) return;
+        if (panelContent == null || keyboard == null) return;
+        commitAvro();
+        if (!gifMode) modeBeforeGif = mode;
+        gifMode = true;
+        gifQuery.setLength(0);
         panelContent.removeAllViews();
         panelContent.setBackgroundColor(darkTheme() ? 0xFF0A0A0A : 0xFFF2F2F2);
         panelHeader("GIF");
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        final android.widget.EditText query = new android.widget.EditText(this);
-        query.setHint("GIF খুঁজো… যেমন cat, happy");
-        query.setTextColor(darkTheme() ? Color.WHITE : Color.BLACK);
-        query.setHintTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
-        query.setSingleLine(true);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(4), dp(8), dp(4));
+        gifQueryView = new TextView(this);
+        gifQueryView.setTextSize(17);
+        gifQueryView.setSingleLine(true);
+        gifQueryView.setPadding(dp(12), dp(12), dp(12), dp(12));
+        gifQueryView.setBackgroundColor(darkTheme() ? 0xFF1C1C1C : 0xFFFFFFFF);
+        // Tapping the search box keeps the English keyboard up and focused
+        // on the query — typing always lands here while the panel is open.
+        gifQueryView.setOnClickListener(v -> {
+            if (keyboard != null) {
+                keyboard.setVisibility(View.VISIBLE);
+                keyboard.setSearchMode(true);
+                keyboard.setMode(KeyboardView.MODE_EN);
+                keyboard.requestLayout();
+            }
+            refreshGifQueryView();
+        });
         Button go = new Button(this);
         go.setText("খুঁজো");
-        bar.addView(query, new LinearLayout.LayoutParams(0, -2, 1f));
+        go.setOnClickListener(v -> runGifSearch());
+        bar.addView(gifQueryView, new LinearLayout.LayoutParams(0, -2, 1f));
         bar.addView(go);
         panelContent.addView(bar);
-        final TextView status = new TextView(this);
-        status.setText("ইন্টারনেট লাগবে। GIF আসে Openverse থেকে (খোলা লাইসেন্সের ছবি); "
-                + "দিনে কয়েকবারের বেশি খোঁজা নাও যেতে পারে।");
-        status.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
-        status.setPadding(dp(16), dp(8), dp(16), dp(8));
-        panelContent.addView(status);
-        final GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(3);
-        panelContent.addView(grid);
-        go.setOnClickListener(v -> searchGifs(query.getText().toString(), status, grid));
-        query.setOnEditorActionListener((v, actionId, event) -> {
-            searchGifs(query.getText().toString(), status, grid);
-            return true;
-        });
-        showPanel();
+        gifStatus = new TextView(this);
+        gifStatus.setText("নিচের কিবোর্ডে ইংরেজিতে লিখে খুঁজো চাপো (যেমন cat, happy)। "
+                + "ইন্টারনেট লাগবে; দিনে কয়েকবারের বেশি খোঁজা নাও যেতে পারে।");
+        gifStatus.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
+        gifStatus.setPadding(dp(16), dp(6), dp(16), dp(6));
+        panelContent.addView(gifStatus);
+        gifGrid = new GridLayout(this);
+        gifGrid.setColumnCount(3);
+        panelContent.addView(gifGrid);
+        refreshGifQueryView();
+        setPanelHeight(238);
+        if (panel != null) { panel.setVisibility(View.VISIBLE); panel.scrollTo(0, 0); }
+        keyboard.setVisibility(View.VISIBLE);
+        keyboard.setSearchMode(true);
+        keyboard.setMode(KeyboardView.MODE_EN);
+        keyboard.requestLayout();
+    }
+
+    private void refreshGifQueryView() {
+        if (gifQueryView == null) return;
+        if (gifQuery.length() == 0) {
+            gifQueryView.setText("GIF খুঁজো… যেমন cat, happy ▏");
+            gifQueryView.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
+        } else {
+            gifQueryView.setText(gifQuery.toString() + "▏");
+            gifQueryView.setTextColor(darkTheme() ? Color.WHITE : Color.BLACK);
+        }
+    }
+
+    private void runGifSearch() {
+        if (gifStatus == null || gifGrid == null) return;
+        searchGifs(gifQuery.toString(), gifStatus, gifGrid);
     }
 
     private String httpGet(String url) throws Exception {
@@ -575,9 +674,11 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (q == null || q.trim().isEmpty()) { status.setText("আগে কিছু লিখে খুঁজো।"); return; }
         status.setText("খুঁজছি…");
         grid.removeAllViews();
+        lastGifSearchUrl = Core.gifSearchUrl(q);
+        if (!gifFetchEnabled) return; // tests: URL built, no network
         new Thread(() -> {
             try {
-                String json = httpGet(Core.gifSearchUrl(q));
+                String json = httpGet(lastGifSearchUrl);
                 final List<String> urls = Core.parseGifUrls(json);
                 runOnUiThread(() -> {
                     if (urls.isEmpty()) {
@@ -604,7 +705,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         iv.setBackgroundColor(darkTheme() ? 0xFF262626 : 0xFFDDDDDD);
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-        lp.width = 0; lp.height = dp(110);
+        lp.width = 0; lp.height = dp(96);
         lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         grid.addView(iv, lp);

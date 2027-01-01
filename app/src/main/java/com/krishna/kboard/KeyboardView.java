@@ -61,6 +61,9 @@ public class KeyboardView extends View {
     private List<List<Key>> rows = new ArrayList<>();
     private List<String> suggestions = new ArrayList<>();
     private boolean toolbarForced = false;
+    // GIF search: keys type into the search box above, so the suggestion/
+    // toolbar strip is hidden and only the key rows show.
+    private boolean searchMode = false;
     private Key pressed;
     private String[] popupAlts;
     private int popupIndex = -1;
@@ -100,8 +103,14 @@ public class KeyboardView extends View {
         invalidate();
     }
     public boolean toolbarVisible() {
-        return Core.showToolbar(suggestions.size(), toolbarForced);
+        return !searchMode && Core.showToolbar(suggestions.size(), toolbarForced);
     }
+    public void setSearchMode(boolean s) {
+        searchMode = s;
+        if (s) { toolbarForced = false; suggestions = new ArrayList<>(); }
+        requestLayout(); invalidate();
+    }
+    public boolean isSearchMode() { return searchMode; }
     /** For tests/screenshots: force the Gboard-style toolbar row. */
     public void debugShowToolbar() { toolbarForced = true; invalidate(); }
 
@@ -121,7 +130,7 @@ public class KeyboardView extends View {
     }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
-    private float stripH() { return dp(48); }
+    private float stripH() { return searchMode ? 0 : dp(48); }
     private float rowH() {
         // Bengali has 6 rows (5 letter + bottom). Gboard-sized keys/letters:
         // 52dp rows (was 47), total keyboard height grows under 10%.
@@ -330,7 +339,10 @@ public class KeyboardView extends View {
 
         // Top row: Gboard-style toolbar (menu/emoji/GIF/clipboard/
         // settings/voice), replaced by suggestion words while typing.
-        if (toolbarVisible()) {
+        // Hidden entirely in GIF search mode (search box sits above).
+        if (searchMode) {
+            // no strip
+        } else if (toolbarVisible()) {
             float cell = getWidth() / (float) Core.TOOLBAR.length;
             for (int i = 0; i < Core.TOOLBAR.length; i++) {
                 textPaint.setColor(textColor);
