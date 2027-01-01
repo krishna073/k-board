@@ -124,10 +124,23 @@ public class TestMain {
         for (String c : new String[]{"র্ক", "র্গ", "র্ত", "র্ম"})
             ok("alts র has " + c, contains(Core.alternatesFor("র"), c));
         eq("স+্+থ=স্থ", "স্থ", Core.conjunct("স", "থ"));
-        eq("row5 Gboard hasanta", "স হ ড় ঢ় য় ৎ ং ঃ ্",
+        eq("row5 Gboard v2.2", "স হ ড় ঢ় য় ৎ ং ক্ষ ্",
                 String.join(" ", Core.BN_ROW5));
-        ok("row5 no ক্ষ key", !contains(Core.BN_ROW5, "ক্ষ"));
-        ok("ক্ষ via ক long-press", contains(Core.alternatesFor("ক"), "ক্ষ"));
+        ok("row5 has ক্ষ key", contains(Core.BN_ROW5, "ক্ষ"));
+        ok("row5 no ঃ key", !contains(Core.BN_ROW5, "ঃ"));
+        ok("ক্ষ via ক long-press too", contains(Core.alternatesFor("ক"), "ক্ষ"));
+        // ঃ not lost: ং long-press, ঃ is the default (middle) alternate.
+        eq("alts ং default ঃ", "ঃ", Core.alternatesFor("ং")[1]);
+        ok("alts ং has ঁ", contains(Core.alternatesFor("ং"), "ঁ"));
+        ok("alts ং has ঙ", contains(Core.alternatesFor("ং"), "ঙ"));
+        eq("দুঃখ via ং long-press ঃ", "দুঃখ", "দু" + Core.alternatesFor("ং")[1] + "খ");
+        // ক্ষ key tap: kar row shows ক্ষ forms (ক্ষা ক্ষি …).
+        Core.BnKarState kxs = new Core.BnKarState();
+        kxs.onTyped("ক্ষ");
+        eq("ক্ষ key kar base", "ক্ষ", kxs.base());
+        eq("ক্ষ key kar row", "ক্ষ ক্ষা ক্ষি ক্ষী ক্ষু ক্ষূ ক্ষে ক্ষৈ ক্ষো ক্ষৌ",
+                String.join(" ", kxs.topRow()));
+        kxs.reset();
         // অবস্থা via dedicated ্ key: অ ব স ্ থ, then kar row স্থা
         Core.BnKarState hs = new Core.BnKarState();
         hs.onTyped("অ"); hs.onTyped("ব"); hs.onTyped("স");

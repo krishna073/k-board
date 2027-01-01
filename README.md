@@ -1,7 +1,8 @@
 # K Board ⌨️
 
 Krishna's own Bengali keyboard for Android: Gboard-style Bengali layout, Avro
-phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
+phonetic, and English. Dark Gboard-style theme, tiny (~60 KB), no ads,
+no trackers.
 
 ![K Board Bengali layout](screenshot.png)
 ![Kar row](screenshot-kar.png)
@@ -14,7 +15,14 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
   tap the form you want. Long-press for the rare form. Space or punctuation
   brings the vowel row back.
 - **Conjuncts:** long-press any consonant for its common conjuncts.
-  A visible hasanta (্) key sits below the "sh" key, just like Gboard.
+  The bottom letter row matches Gboard (v2.2): the extra letters,
+  then the anusvara, the ksha key and a visible hasanta (্) key
+  before delete. The visarga lives on long-press of the anusvara
+  key, with the chandrabindu beside it, so nothing is lost.
+- **Gboard look (v2.2):** Medium-weight letters, dim grey vowel
+  row (kar forms stay white), dim anusvara/ksha keys, filled white
+  toolbar icons, round pill symbols/enter keys (grey enter with a
+  left arrow), lightly rounded keys with narrow gaps.
 - **Fola:** after a consonant, the "ra" key itself becomes the ya-fola (্য)
   key, like Gboard — one tap, e.g. জন্য. Long-press also works for the
   other fola forms.
@@ -26,7 +34,8 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
   `12/34` (or `=\<`) opens Gboard's **number pad**: narrow tall left
   strip `+ - * /`, wide digit keys `1 2 3 % / 4 5 6 space /
   7 8 9 delete`, bottom `ABC , !?# 0 = .` enter with oval ABC and
-  red enter keys (v2.1, demo-exact). Bengali mirrors it with Bengali
+  enter keys (v2.1 layout, grey pill since v2.2). Bengali mirrors
+  it with Bengali
   digits; brackets and rarer signs are on long-press of related keys.
 - **Side padding (v2.1):** equal margins on both sides of every
   layout, so edge keys never clip or stick out.
@@ -37,11 +46,11 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
 - Long-press the spacebar to switch layouts; slide on the spacebar or the
   cursor key to move the cursor.
 - **Gboard-like height (v1.7):** ~330dp total including the toolbar,
-  letters still large (~25sp).
+  Medium letters (~23sp).
 - **Key borders (v2.0):** Gboard-style toggle in settings and the
   menu. ON = rounded box per key with gaps (default), OFF = flat
   letters on the background.
-- **Gboard-style top toolbar (white outline icons, v2.1):** menu,
+- **Gboard-style top toolbar (filled white icons, v2.2):** menu,
   emoji, GIF, sparkle, clipboard, settings,
   voice typing in Bengali. The GIF panel keeps an English keyboard below
   the search box; type a word and tap search.
@@ -71,7 +80,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 2.0 11` → `~/workspace/your_files/KBoard-2.0.apk`
+- Build: `./build-manual.sh 2.2 13` → `~/workspace/your_files/KBoard-2.2.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

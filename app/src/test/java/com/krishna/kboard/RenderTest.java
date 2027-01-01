@@ -27,7 +27,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build11/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build13/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -71,7 +71,7 @@ public class RenderTest {
         KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
         kv.setDark(true);
         kv.setMode(KeyboardView.MODE_BN);
-        kv.setSuggestions(Arrays.asList("আমি", "আমার", "আমাদের"));
+        kv.setSuggestions(new ArrayList<String>()); // toolbar, like the demo
         renderView(kv, 412, "kboard-bengali.png");
 
         kv.debugShowKarRow("ক");
@@ -387,7 +387,7 @@ public class RenderTest {
 
     /** v1.8: symbols pages match Gboard (Krishna's screenshot):
      *  1-0 / @ # $ _ & - + ( ) / / =\< * " ' : ; ! ? ⌫ /
-     *  ABC , 12/34 English . ⏎ — and page 2 via =\< or 12/34. */
+     *  ABC , 12/34 English . ← — and page 2 via =\< or 12/34. */
     @Test public void symbolsPagesMatchGboard() throws Exception {
         KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
         kv.setDark(true);
@@ -414,7 +414,7 @@ public class RenderTest {
                 "1 2 3 4 5 6 7 8 9 0",
                 "@ # $ _ & - + ( ) /",
                 "=\\< * \" ' : ; ! ? ⌫",
-                "ABC , 12/34 English . ⏎"), kv.debugRowLabels());
+                "ABC , 12/34 English . ←"), kv.debugRowLabels());
         kv.setSuggestions(new ArrayList<String>());
         renderView(kv, 412, "kboard-symbols.png");
 
@@ -431,7 +431,7 @@ public class RenderTest {
                 "1 2 3 %",
                 "4 5 6 ␣",
                 "7 8 9 ⌫",
-                "ABC , !?# 0 = . ⏎"), kv.debugRowLabels());
+                "ABC , !?# 0 = . ←"), kv.debugRowLabels());
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
@@ -461,13 +461,13 @@ public class RenderTest {
                 "১ ২ ৩ ৪ ৫ ৬ ৭ ৮ ৯ ০",
                 "@ # ৳ _ & - + ( ) /",
                 "=\\< * \" ' : ; ! ? ⌫",
-                "কখগ , 12/34 বাংলা . ⏎"), kv.debugRowLabels());
+                "কখগ , 12/34 বাংলা . ←"), kv.debugRowLabels());
         kv.debugShowSymbols(2);
         assertEquals(Arrays.asList(
                 "১ ২ ৩ %",
                 "৪ ৫ ৬ ␣",
                 "৭ ৮ ৯ ⌫",
-                "কখগ , !?# ০ = । ⏎"), kv.debugRowLabels());
+                "কখগ , !?# ০ = । ←"), kv.debugRowLabels());
         kv.setSuggestions(new ArrayList<String>());
         renderView(kv, 412, "kboard-numpad-bn.png");
         kv.setMode(KeyboardView.MODE_EN);
@@ -517,13 +517,13 @@ public class RenderTest {
         Bitmap on = drawKv(kv);
         // Inside first key box, away from glyph: strip 44dp + 6dp, x 12dp (inside side padding).
         int onPixel = on.getPixel(12 * 3, 50 * 3);
-        assertEquals(0xFF232323, onPixel);
+        assertEquals(0xFF393939, onPixel);
 
         kv.setKeyBorders(false);
         assertFalse(kv.isKeyBorders());
         renderView(kv, 412, "kboard-borders-off.png");
         Bitmap off = drawKv(kv);
-        assertEquals("flat: background shows through", 0xFF0A0A0A,
+        assertEquals("flat: background shows through", 0xFF1E1E1E,
                 off.getPixel(12 * 3, 50 * 3));
 
         // Settings switch reflects + writes the persisted pref.
@@ -580,6 +580,114 @@ public class RenderTest {
         bar.setProgress(4);
         assertEquals(5, prefs.getInt("touch_sensitivity", 0));
         prefs.edit().remove("touch_sensitivity").commit();
+    }
+
+    /** v2.2 approved demo: Medium letters, dim vowel row, row 5
+     *  স হ ড় ঢ় য় ৎ ং ক্ষ ্ delete with ং/ক্ষ dim, ঃ on ং long-press,
+     *  filled toolbar, pill ?১২৩/enter, 330dp, permission allowlist. */
+    @Test public void v22DemoLayoutAndTyping() throws Exception {
+        KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
+        kv.setDark(true);
+        kv.setMode(KeyboardView.MODE_BN);
+        final List<String> typed = new ArrayList<>();
+        kv.setListener(new KeyboardView.Listener() {
+            public void onChar(String t) { typed.add(t); }
+            public void onDelete() {}
+            public void onSpace() { typed.add(" "); }
+            public void onEnter() {}
+            public void onGlobe() {}
+            public void onEmoji() {}
+            public void onClipboard() {}
+            public void onMenu() {}
+            public void onGif() {}
+            public void onSettings() {}
+            public void onVoice() {}
+            public void onSuggestion(String w) {}
+            public void onReplace(String o, String n) { typed.add(n); }
+            public void onCursorMove(int d) {}
+            public void onPressFeedback() {}
+        });
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        assertEquals("height 330dp", 330, Math.round(kv.getMeasuredHeight() / d));
+        assertEquals(Arrays.asList(
+                "অ আ ই ঈ উ ঊ এ ঐ ও ঔ",
+                "ক খ গ ঘ ঙ চ ছ জ ঝ ঞ",
+                "ট ঠ ড ঢ ণ ত থ দ ধ ন",
+                "প ফ ব ভ ম য র ল শ ষ",
+                "স হ ড় ঢ় য় ৎ ◌ং ক্ষ ◌্ ⌫",
+                "?১২৩ , ☺\uFE0E বাংলা ◂┆▸ । ←"), kv.debugRowLabels());
+        assertEquals("dim vowels + ং + ক্ষ",
+                "অ আ ই ঈ উ ঊ এ ঐ ও ঔ ং ক্ষ", kv.debugDimLabels());
+        kv.setSuggestions(new ArrayList<String>());
+        renderView(kv, 412, "kboard-bengali.png");
+
+        long t = 5000;
+        // Tap ক্ষ (row 5 col 7): types ক্ষ, kar row shows its forms,
+        // vowel-row dimming lifts (kar forms white), ং/ক্ষ stay dim.
+        tapKey(kv, 306, 255, t);
+        assertEquals(Arrays.asList("ক্ষ"), typed);
+        assertEquals("ক্ষ", kv.debugKarBase());
+        assertEquals("ক্ষ ক্ষা ক্ষি ক্ষী ক্ষু ক্ষূ ক্ষে ক্ষৈ ক্ষো ক্ষৌ",
+                kv.debugRowLabels().get(0));
+        assertEquals("ং ক্ষ", kv.debugDimLabels());
+        // Tap ক্ষা (kar row col 1) replaces ক্ষ.
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        tapKey(kv, 66, 67, t + 200);
+        assertEquals(Arrays.asList("ক্ষ", "ক্ষা"), typed);
+        assertEquals("পরীক্ষা", "পরী" + typed.get(1));
+
+        // Long-press ং (row 5 col 6): default alternate ঃ, release types it.
+        typed.clear();
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN,
+                266 * d, 255 * d, 0));
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+        assertEquals("ঃ", kv.debugPopupSelected());
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP,
+                266 * d, 255 * d, 0));
+        assertEquals(Arrays.asList("ঃ"), typed);
+        assertEquals("দুঃখ", "দু" + typed.get(0) + "খ");
+
+        // Hasanta key still builds conjuncts: স ্ থ -> স্থ kar base.
+        typed.clear();
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        tapKey(kv, 26, 255, t + 700);   // স
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        tapKey(kv, 346, 255, t + 900);  // ্
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        tapKey(kv, 266, 161, t + 1100); // থ (row ট ঠ ড ঢ ণ ত থ, col 6)
+        assertEquals(Arrays.asList("স", "্", "থ"), typed);
+        assertEquals("স্থ", kv.debugKarBase());
+
+        // Permission allowlist: exactly the four approved permissions.
+        String manifest = new String(java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get(
+                "/home/hatch/workspace/k-board-app/app/src/main/AndroidManifest.xml")),
+                java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Set<String> perms = new java.util.TreeSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("uses-permission[^>]*android:name=\"([^\"]+)\"")
+                .matcher(manifest);
+        while (m.find()) perms.add(m.group(1));
+        assertEquals(new java.util.TreeSet<>(Arrays.asList(
+                "android.permission.VIBRATE",
+                "android.permission.INTERNET",
+                "android.permission.REQUEST_INSTALL_PACKAGES",
+                "android.permission.RECORD_AUDIO")), perms);
     }
 
     static SeekBar findSeekBar(View v) {

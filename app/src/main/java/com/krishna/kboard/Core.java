@@ -252,9 +252,10 @@ public final class Core {
     // ---------- Bengali kar-row state (Gboard-style) ----------
     public static final String[] BN_VOWELS =
             {"অ", "আ", "ই", "ঈ", "উ", "ঊ", "এ", "ঐ", "ও", "ঔ"};
-    /** Row 5, Gboard-exact: hasanta ্ key below শ (ক্ষ is ক long-press). */
+    /** Row 5, Gboard-exact (v2.2): স হ ড় ঢ় য় ৎ ং ক্ষ ্, then delete.
+     *  ঃ moved to long-press of ং (with ঁ), so nothing is lost. */
     public static final String[] BN_ROW5 =
-            {"স", "হ", "ড়", "ঢ়", "য়", "ৎ", "ং", "ঃ", "্"};
+            {"স", "হ", "ড়", "ঢ়", "য়", "ৎ", "ং", "ক্ষ", "্"};
     private static final String BN_CONSONANTS =
             "কখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহ";
     private static final String[] KAR_SIGNS =
@@ -367,7 +368,9 @@ public final class Core {
         ALTS.put("ষ", new String[]{"ষ্ট", "ষ্ঠ", "ষ্ণ"});
         ALTS.put("স", new String[]{"স্ত", "স্থ", "স্ন", "স্ম", "স্ব", "স্র"});
         ALTS.put("হ", new String[]{"হ্ম", "হ্র", "হ্ল"});
-        ALTS.put("ং", new String[]{"ঙ"});
+        // ঃ sits on ং long-press since v2.2 (ক্ষ took its key);
+        // ঃ is the middle/default alternate, ঁ and ঙ beside it.
+        ALTS.put("ং", new String[]{"ঁ", "ঃ", "ঙ"});
         ALTS.put("ঃ", new String[]{"ঁ"});
         ALTS.put("ৎ", new String[]{"ত"});
         ALTS.put("ক্ষ", new String[]{"জ্ঞ", "ত্র"});
@@ -438,7 +441,7 @@ public final class Core {
     }
 
     // ---------- Toolbar / voice / GIF (v1.5) ----------
-    // Toolbar slots (v2.1: drawn as white outline icons, Gboard-style).
+    // Toolbar slots (v2.2: drawn as filled white icons, Gboard-style).
     public static final String[] TOOLBAR =
             {"menu", "emoji", "GIF", "sparkle", "clipboard", "settings", "voice"};
     /** Toolbar shows when there are no suggestions, or when forced via \u25A6. */

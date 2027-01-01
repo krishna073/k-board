@@ -45,6 +45,7 @@ public class KeyboardView extends View {
         float weight = 1f;
         String[] alts = new String[0];
         boolean karForm = false;
+        boolean dim = false; // Gboard-grey label (vowel row, ং, ক্ষ)
         RectF rect = new RectF();
         Key(String label) { this.label = label; this.output = label; }
         Key(String label, int action, float weight) {
@@ -88,9 +89,10 @@ public class KeyboardView extends View {
         super(c);
         textPaint.setTextAlign(Paint.Align.CENTER);
         subPaint.setTextAlign(Paint.Align.CENTER);
-        // Demo B: semibold key letters, a bit bigger than Gboard.
+        // v2.2 approved demo: Medium-weight letters, Gboard-like
+        // (not the old SemiBold, not thin Regular).
         textPaint.setTypeface(android.os.Build.VERSION.SDK_INT >= 28
-                ? Typeface.create(Typeface.DEFAULT, 600, false)
+                ? Typeface.create(Typeface.DEFAULT, 500, false)
                 : Typeface.create("sans-serif-medium", Typeface.NORMAL));
         rebuild();
     }
@@ -157,6 +159,15 @@ public class KeyboardView extends View {
         }
         return out;
     }
+    /** For tests: labels drawn dim/grey, space-joined (v2.2 demo). */
+    public String debugDimLabels() {
+        StringBuilder sb = new StringBuilder();
+        for (List<Key> row : rows) for (Key k : row) if (k.dim) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(k.output);
+        }
+        return sb.toString();
+    }
     /** For tests: currently selected long-press alternate, or null. */
     public String debugPopupSelected() {
         return popupAlts != null && popupIndex >= 0 ? popupAlts[popupIndex] : null;
@@ -203,7 +214,7 @@ public class KeyboardView extends View {
                 float avail = w - x - margin;
                 for (Key k : row) {
                     float kw = avail * k.weight / total;
-                    k.rect.set(x + dp(2), y + dp(3), x + kw - dp(2), y + rowH() - dp(3));
+                    k.rect.set(x + dp(1.5f), y + dp(2.5f), x + kw - dp(1.5f), y + rowH() - dp(2.5f));
                     x += kw;
                 }
                 y += rowH();
@@ -217,7 +228,7 @@ public class KeyboardView extends View {
             float avail = w - 2 * margin;
             for (Key k : row) {
                 float kw = avail * k.weight / total;
-                k.rect.set(x + dp(2), y + dp(2), x + kw - dp(2), y + rowH() - dp(2));
+                k.rect.set(x + dp(1.5f), y + dp(1.5f), x + kw - dp(1.5f), y + rowH() - dp(1.5f));
                 x += kw;
             }
             y += rowH();
@@ -246,9 +257,9 @@ public class KeyboardView extends View {
         r.add(new Key("☺\uFE0E", A_EMOJI, 1f));
         if (!cursorKey) r.add(new Key("◎", A_GLOBE, 1f));
         r.add(new Key(spaceLabel, A_SPACE, 3.6f));
-        if (cursorKey) r.add(new Key("⇤⇥", A_CURSOR, 1f));
+        if (cursorKey) r.add(new Key("◂┆▸", A_CURSOR, 1f));
         r.add(ch(punct));
-        r.add(new Key("⏎", A_ENTER, 1.4f));
+        r.add(new Key("←", A_ENTER, 1.4f));
         return r;
     }
 
@@ -262,6 +273,9 @@ public class KeyboardView extends View {
             String[] topLabels = karState.topRow();
             for (int i = 0; i < topLabels.length; i++) {
                 Key k = ch(topLabels[i]);
+                // Gboard demo: the vowel row is dim grey; kar forms
+                // (after a consonant) stay white.
+                k.dim = !karState.karActive();
                 if (karState.karActive()) {
                     k.karForm = true;
                     if (i == 0) {
@@ -293,13 +307,18 @@ public class KeyboardView extends View {
             rows.add(r4);
             List<Key> r5 = new ArrayList<>();
             for (String s : Core.BN_ROW5) {
-                if (s.equals("্")) {
-                    // Visible hasanta key below শ, like Gboard.
-                    Key hk = new Key("◌্");
-                    hk.output = "্";
+                if (s.equals("্") || s.equals("ং")) {
+                    // Dotted-circle label like Gboard (◌ং / ◌্);
+                    // output stays the bare sign.
+                    Key hk = new Key("◌" + s);
+                    hk.output = s;
+                    hk.alts = Core.alternatesFor(s);
+                    hk.dim = s.equals("ং");
                     r5.add(hk);
                 } else {
-                    r5.add(ch(s));
+                    Key k = ch(s);
+                    k.dim = s.equals("ক্ষ"); // dim grey like Gboard
+                    r5.add(k);
                 }
             }
             r5.add(new Key("⌫", A_DEL, 1f));
@@ -380,7 +399,7 @@ public class KeyboardView extends View {
         bottom.add(new Key(bn ? "বাংলা" : mode == MODE_AVRO ? "অভ্র" : "English",
                 A_SPACE, 3.6f));
         bottom.add(ch(mode == MODE_AVRO ? "।" : "."));
-        bottom.add(new Key("⏎", A_ENTER, 1.4f));
+        bottom.add(new Key("←", A_ENTER, 1.4f));
         rows.add(bottom);
         if (getWidth() > 0) layoutKeys(getWidth());
     }
@@ -412,7 +431,7 @@ public class KeyboardView extends View {
         Key eq = ch("="); eq.weight = 0.7f; bottom.add(eq);
         Key punct = ch(bn || mode == MODE_AVRO ? "।" : ".");
         punct.weight = 0.7f; bottom.add(punct);
-        bottom.add(new Key("⏎", A_ENTER, 1.4f));
+        bottom.add(new Key("←", A_ENTER, 1.4f));
         rows.add(bottom);
         if (getWidth() > 0) layoutKeys(getWidth());
     }
@@ -428,40 +447,45 @@ public class KeyboardView extends View {
     }
 
     // ---------- drawing ----------
-    /** White outline toolbar icons like Gboard (v2.1 demo):
-     *  grid, smiley, GIF, sparkle-pen, clipboard, gear, mic. */
+    /** Filled white toolbar icons like Gboard (v2.2 approved demo):
+     *  4-square grid, sticker square, bold GIF, sparkle-pen,
+     *  clipboard, filled gear, mic in a grey circle. */
     private void drawToolbarIcon(Canvas canvas, int idx, float cx, float cy, int color) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(color);
         float u = dp(1);
         switch (idx) {
-            case 0: // 2x2 grid
+            case 0: // 2x2 filled grid
                 p.setStyle(Paint.Style.FILL);
-                float s = 7 * u, g = 3 * u;
+                float sq = 9 * u, g = 4 * u;
                 for (int r = 0; r < 2; r++) for (int c = 0; c < 2; c++)
-                    canvas.drawRoundRect(new RectF(cx - s - g / 2 + c * (s + g),
-                            cy - s - g / 2 + r * (s + g),
-                            cx - g / 2 + c * (s + g), cy - g / 2 + r * (s + g)),
-                            2 * u, 2 * u, p);
+                    canvas.drawRoundRect(new RectF(cx - sq - g / 2 + c * (sq + g),
+                            cy - sq - g / 2 + r * (sq + g),
+                            cx - g / 2 + c * (sq + g), cy - g / 2 + r * (sq + g)),
+                            2.5f * u, 2.5f * u, p);
                 break;
-            case 1: // smiley outline
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u);
-                canvas.drawCircle(cx, cy, 11 * u, p);
+            case 1: // sticker: thick square outline + smiley
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.6f * u);
+                canvas.drawRoundRect(new RectF(cx - 11 * u, cy - 11 * u,
+                        cx + 11 * u, cy + 11 * u), 3 * u, 3 * u, p);
                 p.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(cx - 4 * u, cy - 3 * u, 1.6f * u, p);
-                canvas.drawCircle(cx + 4 * u, cy - 3 * u, 1.6f * u, p);
-                p.setStyle(Paint.Style.STROKE);
+                canvas.drawCircle(cx - 4 * u, cy - 3 * u, 1.8f * u, p);
+                canvas.drawCircle(cx + 4 * u, cy - 3 * u, 1.8f * u, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * u);
+                p.setStrokeCap(Paint.Cap.ROUND);
                 canvas.drawArc(new RectF(cx - 6 * u, cy - 4 * u, cx + 6 * u, cy + 7 * u),
-                        20, 140, false, p);
+                        25, 130, false, p);
                 break;
-            case 2:
+            case 2: // bold GIF
                 textPaint.setColor(color);
-                drawFitted(canvas, "GIF", cx, cy, dp(52), dp(16));
+                textPaint.setFakeBoldText(true);
+                drawFitted(canvas, "GIF", cx, cy, dp(54), dp(17));
+                textPaint.setFakeBoldText(false);
                 break;
-            case 3: // sparkle + pen
+            case 3: // filled sparkle + pen
                 p.setStyle(Paint.Style.FILL);
                 android.graphics.Path star = new android.graphics.Path();
-                float sx = cx - 7 * u, sy = cy - 5 * u, r1 = 8 * u, r2 = 2.5f * u;
+                float sx = cx - 6 * u, sy = cy - 5 * u, r1 = 10 * u, r2 = 3 * u;
                 for (int i = 0; i < 8; i++) {
                     float ang = (float) (Math.PI / 4 * i - Math.PI / 2);
                     float rr = i % 2 == 0 ? r1 : r2;
@@ -471,46 +495,106 @@ public class KeyboardView extends View {
                 }
                 star.close();
                 canvas.drawPath(star, p);
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * u);
-                p.setStrokeCap(Paint.Cap.ROUND);
-                canvas.drawLine(cx + 1 * u, cy + 9 * u, cx + 11 * u, cy - 7 * u, p);
-                canvas.drawLine(cx - 1 * u, cy + 12 * u, cx + 9 * u, cy + 12 * u, p);
+                android.graphics.Path pen = new android.graphics.Path();
+                pen.moveTo(cx - 2 * u, cy + 13 * u);
+                pen.lineTo(cx + 12 * u, cy - 3 * u);
+                pen.lineTo(cx + 15 * u, cy);
+                pen.lineTo(cx + 2 * u, cy + 14 * u);
+                pen.close();
+                canvas.drawPath(pen, p);
                 break;
-            case 4: // clipboard outline
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u);
-                canvas.drawRoundRect(new RectF(cx - 8 * u, cy - 10 * u, cx + 8 * u, cy + 12 * u),
-                        2 * u, 2 * u, p);
-                canvas.drawRoundRect(new RectF(cx - 4 * u, cy - 13 * u, cx + 4 * u, cy - 7 * u),
-                        2 * u, 2 * u, p);
-                canvas.drawLine(cx - 4 * u, cy - 1 * u, cx + 4 * u, cy - 1 * u, p);
-                canvas.drawLine(cx - 4 * u, cy + 4 * u, cx + 4 * u, cy + 4 * u, p);
-                canvas.drawLine(cx - 4 * u, cy + 9 * u, cx + 4 * u, cy + 9 * u, p);
-                break;
-            case 5: // gear
-                textPaint.setColor(color);
-                drawFitted(canvas, "⚙", cx, cy, dp(34), dp(26));
-                break;
-            default: // mic in circle
+            case 4: // clipboard, thick outline + clip + lines
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.6f * u);
+                canvas.drawRoundRect(new RectF(cx - 9 * u, cy - 10 * u, cx + 9 * u, cy + 13 * u),
+                        2.5f * u, 2.5f * u, p);
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(dark ? 0xFF2E2E2E : 0xFFDDDDDD);
-                canvas.drawCircle(cx, cy, 14 * u, p);
+                canvas.drawRoundRect(new RectF(cx - 5 * u, cy - 14 * u, cx + 5 * u, cy - 8 * u),
+                        2 * u, 2 * u, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * u);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                canvas.drawLine(cx - 4.5f * u, cy - 2 * u, cx + 4.5f * u, cy - 2 * u, p);
+                canvas.drawLine(cx - 4.5f * u, cy + 3 * u, cx + 4.5f * u, cy + 3 * u, p);
+                canvas.drawLine(cx - 4.5f * u, cy + 8 * u, cx + 4.5f * u, cy + 8 * u, p);
+                break;
+            case 5: { // filled gear: 8 teeth + ring + centre hole
+                p.setStyle(Paint.Style.FILL);
+                for (int i = 0; i < 8; i++) {
+                    canvas.save();
+                    canvas.rotate(i * 45f, cx, cy);
+                    canvas.drawRoundRect(new RectF(cx - 3.2f * u, cy - 13.5f * u,
+                            cx + 3.2f * u, cy - 7 * u), 1.6f * u, 1.6f * u, p);
+                    canvas.restore();
+                }
+                canvas.drawCircle(cx, cy, 9.5f * u, p);
+                p.setColor(dark ? 0xFF1E1E1E : 0xFFF2F2F2);
+                canvas.drawCircle(cx, cy, 4.2f * u, p);
+                break;
+            }
+            default: // mic in grey circle
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(dark ? 0xFF404040 : 0xFFDDDDDD);
+                canvas.drawCircle(cx, cy, 16 * u, p);
                 p.setColor(color);
-                canvas.drawRoundRect(new RectF(cx - 3.5f * u, cy - 9 * u, cx + 3.5f * u, cy + 3 * u),
+                canvas.drawRoundRect(new RectF(cx - 3.5f * u, cy - 10 * u, cx + 3.5f * u, cy + 3 * u),
                         3.5f * u, 3.5f * u, p);
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u);
-                canvas.drawArc(new RectF(cx - 7 * u, cy - 5 * u, cx + 7 * u, cy + 7 * u),
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * u);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                canvas.drawArc(new RectF(cx - 7.5f * u, cy - 6 * u, cx + 7.5f * u, cy + 8 * u),
                         0, 180, false, p);
-                canvas.drawLine(cx, cy + 7 * u, cx, cy + 11 * u, p);
+                canvas.drawLine(cx, cy + 8 * u, cx, cy + 12 * u, p);
                 break;
         }
     }
 
+    /** Outline backspace (pentagon + X) and cursor key (◂┆▸),
+     *  drawn so the glyphs match the demo in every font. */
+    private void drawKeyIcon(Canvas canvas, Key k, int color) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(color);
+        float cx = k.rect.centerX(), cy = k.rect.centerY(), u = dp(1);
+        if (k.action == A_DEL) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            android.graphics.Path box = new android.graphics.Path();
+            box.moveTo(cx - 13 * u, cy);
+            box.lineTo(cx - 6 * u, cy - 9 * u);
+            box.lineTo(cx + 13 * u, cy - 9 * u);
+            box.lineTo(cx + 13 * u, cy + 9 * u);
+            box.lineTo(cx - 6 * u, cy + 9 * u);
+            box.close();
+            canvas.drawPath(box, p);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawLine(cx - 2 * u, cy - 4 * u, cx + 6 * u, cy + 4 * u, p);
+            canvas.drawLine(cx + 6 * u, cy - 4 * u, cx - 2 * u, cy + 4 * u, p);
+        } else if (k.action == A_CURSOR) {
+            p.setStyle(Paint.Style.FILL);
+            android.graphics.Path left = new android.graphics.Path();
+            left.moveTo(cx - 13 * u, cy);
+            left.lineTo(cx - 5 * u, cy - 6 * u);
+            left.lineTo(cx - 5 * u, cy + 6 * u);
+            left.close();
+            canvas.drawPath(left, p);
+            android.graphics.Path right = new android.graphics.Path();
+            right.moveTo(cx + 13 * u, cy);
+            right.lineTo(cx + 5 * u, cy - 6 * u);
+            right.lineTo(cx + 5 * u, cy + 6 * u);
+            right.close();
+            canvas.drawPath(right, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = -1; i <= 1; i++)
+                canvas.drawLine(cx, cy + i * 7 * u - 2 * u, cx, cy + i * 7 * u + 2 * u, p);
+        }
+    }
+
     @Override protected void onDraw(Canvas canvas) {
-        int bgColor = dark ? 0xFF0A0A0A : 0xFFF2F2F2;
-        int keyColor = dark ? 0xFF232323 : 0xFFFFFFFF;
-        int specialColor = dark ? 0xFF262626 : 0xFFDDDDDD;
-        int textColor = dark ? 0xFFEEEEEE : 0xFF111111;
-        int subColor = dark ? 0xFF888888 : 0xFF777777;
+        // v2.2 approved-demo palette (sampled from the demo image).
+        int bgColor = dark ? 0xFF1E1E1E : 0xFFF2F2F2;
+        int keyColor = dark ? 0xFF393939 : 0xFFFFFFFF;
+        int specialColor = dark ? 0xFF404040 : 0xFFDDDDDD;
+        int textColor = dark ? 0xFFF5F5F5 : 0xFF111111;
+        int dimColor = dark ? 0xFFA3A3A3 : 0xFF8A8A8A;
+        int subColor = dark ? 0xFF9A9A9A : 0xFF777777;
         bg.setColor(bgColor);
         canvas.drawRect(0, 0, getWidth(), getHeight(), bg);
 
@@ -533,7 +617,7 @@ public class KeyboardView extends View {
             for (int i = 0; i < 3; i++) {
                 float cx = menuW + stripW * (i + 0.5f) / 3f;
                 if (i < suggestions.size()) {
-                    textPaint.setColor(i == 0 ? 0xFFE5252A : textColor);
+                    textPaint.setColor(textColor);
                     drawFitted(canvas, suggestions.get(i), cx, stripH() / 2,
                             stripW / 3f - dp(10), dp(19));
                 }
@@ -552,13 +636,13 @@ public class KeyboardView extends View {
             RectF last = numpadLeftKeys.get(numpadLeftKeys.size() - 1).rect;
             RectF strip = new RectF(first.left, first.top, first.right, last.bottom);
             keyPaint.setStyle(Paint.Style.FILL);
-            keyPaint.setColor(dark ? 0xFF232323 : 0xFFFFFFFF);
-            canvas.drawRoundRect(strip, dp(9), dp(9), keyPaint);
+            keyPaint.setColor(dark ? 0xFF393939 : 0xFFFFFFFF);
+            canvas.drawRoundRect(strip, dp(7), dp(7), keyPaint);
             if (keyBorders) {
                 keyPaint.setStyle(Paint.Style.STROKE);
                 keyPaint.setStrokeWidth(dp(1));
-                keyPaint.setColor(dark ? 0xFF383838 : 0xFFCCCCCC);
-                canvas.drawRoundRect(strip, dp(9), dp(9), keyPaint);
+                keyPaint.setColor(dark ? 0xFF4A4A4A : 0xFFCCCCCC);
+                canvas.drawRoundRect(strip, dp(7), dp(7), keyPaint);
                 keyPaint.setStyle(Paint.Style.FILL);
             }
             subPaint.setColor(subColor);
@@ -567,8 +651,8 @@ public class KeyboardView extends View {
                     strip.bottom - dp(10), subPaint);
             for (Key k : numpadLeftKeys) {
                 if (k == pressed) {
-                    keyPaint.setColor(dark ? 0xFF3A3A3A : 0xFFCCCCCC);
-                    canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
+                    keyPaint.setColor(dark ? 0xFF4D4D4D : 0xFFCCCCCC);
+                    canvas.drawRoundRect(k.rect, dp(7), dp(7), keyPaint);
                 }
                 textPaint.setColor(textColor);
                 drawFitted(canvas, k.label, k.rect.centerX() - dp(5),
@@ -586,29 +670,38 @@ public class KeyboardView extends View {
                         || k.action == A_ENTER;
                 if (keyBorders || bottomPill || k == pressed || active) {
                     keyPaint.setStyle(Paint.Style.FILL);
-                    keyPaint.setColor(k == pressed ? (dark ? 0xFF3A3A3A : 0xFFCCCCCC)
+                    keyPaint.setColor(k == pressed ? (dark ? 0xFF4D4D4D : 0xFFCCCCCC)
                             : active ? 0xFFE5252A
-                            : k.action == A_ENTER ? 0xFFE5252A
                             : special ? specialColor : keyColor);
-                    float radius = symPage == 2 && (k.action == A_SYM
-                            || k.action == A_ENTER) ? k.rect.height() / 2 : dp(9);
+                    // Demo: ?১২৩/ABC and enter are round pills,
+                    // other keys have lightly rounded corners.
+                    float radius = (k.action == A_SYM || k.action == A_ENTER)
+                            ? k.rect.height() / 2 : dp(7);
                     canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
-                    if (keyBorders && k != pressed && !active
-                            && k.action != A_ENTER) {
+                    if (keyBorders && k != pressed && !active) {
                         keyPaint.setStyle(Paint.Style.STROKE);
                         keyPaint.setStrokeWidth(dp(1));
-                        keyPaint.setColor(dark ? 0xFF383838 : 0xFFCCCCCC);
+                        keyPaint.setColor(dark ? 0xFF4A4A4A : 0xFFCCCCCC);
                         canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
                         keyPaint.setStyle(Paint.Style.FILL);
                     }
                 }
-                textPaint.setColor(k.action == A_ENTER || active ? 0xFFFFFFFF : textColor);
-                // ~25sp semibold letters (demo B, trimmed for Gboard
-                // height); wide labels (?১২৩, English) start smaller,
-                // then fit-shrink if needed so nothing clips.
-                drawFitted(canvas, k.label, k.rect.centerX(), k.rect.centerY(),
-                        k.rect.width() - dp(4),
-                        k.label.length() > 3 ? dp(18) : dp(25));
+                int labelColor = active ? 0xFFFFFFFF
+                        : k.dim ? dimColor : textColor;
+                textPaint.setColor(labelColor);
+                if (k.action == A_DEL || k.action == A_CURSOR) {
+                    drawKeyIcon(canvas, k, labelColor);
+                } else {
+                    // v2.2 demo size: Medium letters ~23dp; wide
+                    // labels (?১২৩, English) start smaller, then
+                    // fit-shrink if needed so nothing clips. The
+                    // dotted-circle signs (◌ং ◌্) draw a touch larger
+                    // so the circle reads clearly like Gboard.
+                    float base = k.label.length() > 3 ? dp(17)
+                            : k.label.startsWith("◌") ? dp(26) : dp(23);
+                    drawFitted(canvas, k.label, k.rect.centerX(), k.rect.centerY(),
+                            k.rect.width() - dp(4), base);
+                }
                 if (k.sub != null) {
                     subPaint.setColor(subColor);
                     subPaint.setTextSize(dp(11));
@@ -622,8 +715,8 @@ public class KeyboardView extends View {
             float bh = dp(58);
             float bx = Math.min(Math.max(pressed.rect.centerX() - bw / 2, dp(2)), getWidth() - bw - dp(2));
             float by = Math.max(dp(2), pressed.rect.top - bh - dp(4));
-            keyPaint.setColor(dark ? 0xFF2E2E2E : 0xFFFFFFFF);
-            canvas.drawRoundRect(new RectF(bx, by, bx + bw, by + bh), dp(10), dp(10), keyPaint);
+            keyPaint.setColor(dark ? 0xFF404040 : 0xFFFFFFFF);
+            canvas.drawRoundRect(new RectF(bx, by, bx + bw, by + bh), dp(8), dp(8), keyPaint);
             accentPaint.setColor(0xFFE5252A);
             canvas.drawCircle(bx + bw / 2, by + bh - dp(7), dp(3), accentPaint);
             textPaint.setColor(textColor);
@@ -632,8 +725,8 @@ public class KeyboardView extends View {
         }
         // Long-press alternates popup
         if (popupAlts != null && popupRect != null) {
-            keyPaint.setColor(dark ? 0xFF2E2E2E : 0xFFFFFFFF);
-            canvas.drawRoundRect(popupRect, dp(10), dp(10), keyPaint);
+            keyPaint.setColor(dark ? 0xFF404040 : 0xFFFFFFFF);
+            canvas.drawRoundRect(popupRect, dp(8), dp(8), keyPaint);
             float cell = popupRect.width() / popupAlts.length;
             for (int i = 0; i < popupAlts.length; i++) {
                 float cx = popupRect.left + cell * (i + 0.5f);

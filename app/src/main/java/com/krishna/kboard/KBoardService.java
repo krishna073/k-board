@@ -98,7 +98,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     @Override public View onCreateInputView() {
         container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setBackgroundColor(darkTheme() ? 0xFF0A0A0A : 0xFFF2F2F2);
+        container.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
 
         panel = new ScrollView(this);
         panelContent = new LinearLayout(this);
@@ -384,7 +384,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     @Override public void onEmoji() {
         if (panelContent == null) return;
         panelContent.removeAllViews();
-        panelContent.setBackgroundColor(darkTheme() ? 0xFF0A0A0A : 0xFFF2F2F2);
+        panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
         panelHeader("ইমোজি");
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(8);
@@ -413,7 +413,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         String cur = currentClipText();
         if (cur != null) { clipStore.add(cur); saveClips(); }
         panelContent.removeAllViews();
-        panelContent.setBackgroundColor(darkTheme() ? 0xFF0A0A0A : 0xFFF2F2F2);
+        panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
         panelHeader("ক্লিপবোর্ড");
         List<String> items = clipStore.items();
         if (items.isEmpty()) {
@@ -462,7 +462,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     @Override public void onMenu() {
         if (panelContent == null) return;
         panelContent.removeAllViews();
-        panelContent.setBackgroundColor(darkTheme() ? 0xFF0A0A0A : 0xFFF2F2F2);
+        panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
         panelHeader("মেনু");
         String[] names = {"বাংলা লেআউট", "অভ্র ফোনেটিক", "English"};
         for (int i = 0; i < names.length; i++) {
@@ -485,7 +485,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             prefs().edit().putBoolean("dark", d).apply();
             if (keyboard != null) keyboard.setDark(d);
             if (container != null)
-                container.setBackgroundColor(d ? 0xFF0A0A0A : 0xFFF2F2F2);
+                container.setBackgroundColor(d ? 0xFF1E1E1E : 0xFFF2F2F2);
             onMenu();
         });
         panelContent.addView(theme);
@@ -589,7 +589,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         gifMode = true;
         gifQuery.setLength(0);
         panelContent.removeAllViews();
-        panelContent.setBackgroundColor(darkTheme() ? 0xFF0A0A0A : 0xFFF2F2F2);
+        panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
         panelHeader("GIF");
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
