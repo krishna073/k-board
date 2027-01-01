@@ -47,6 +47,10 @@ public class MainActivity extends Activity {
 
     private TextView tick1;
     private TextView tick2;
+    // Live keyboard preview (v3.1), pinned under the settings
+    // scroll so size/theme changes are visible while dragging.
+    private KeyboardView previewKeyboard;
+    private LinearLayout previewHolder;
     int pickerRequests;   // tests: Select button reached the picker call
 
     private SharedPreferences prefs() {
@@ -131,6 +135,23 @@ public class MainActivity extends Activity {
         root.setPadding(dp(40), dp(64), dp(40), dp(40));
         scroll.addView(root);
 
+        // Live preview (v3.1): Krishna asked to watch the keyboard
+        // change while he drags the Keyboard size sliders, so the
+        // preview is pinned below the scrolling settings and always
+        // on screen. It is a picture only — touches do nothing.
+        previewHolder = new LinearLayout(this);
+        previewHolder.setOrientation(LinearLayout.VERTICAL);
+        previewHolder.setBackgroundColor(Color.WHITE);
+        previewHolder.setPadding(dp(16), dp(6), dp(16), dp(10));
+        TextView previewLabel = text("Live preview", 13, TEAL, true);
+        previewHolder.addView(previewLabel);
+        previewKeyboard = new KeyboardView(this);
+        previewKeyboard.setContentDescription("Live keyboard preview");
+        previewKeyboard.setFocusable(false);
+        previewKeyboard.setOnTouchListener((v, e) -> true);
+        previewHolder.addView(previewKeyboard,
+                new LinearLayout.LayoutParams(-1, -2));
+
         // ----- onboarding (design B) -----
         root.addView(text("K • BOARD", 42, INK, true));
         root.addView(text("Bengali • Avro • English keyboard", 16, GREY, false),
@@ -197,8 +218,10 @@ public class MainActivity extends Activity {
             group.addView(rb);
         }
         group.check(prefs().getInt("layout", 0) + 100);
-        group.setOnCheckedChangeListener((g, id) ->
-                prefs().edit().putInt("layout", id - 100).apply());
+        group.setOnCheckedChangeListener((g, id) -> {
+            prefs().edit().putInt("layout", id - 100).apply();
+            refreshPreview();
+        });
         root.addView(group, lp(-1, -2, 6));
 
         root.addView(text("Typing", 17, INK, true), lp(-1, -2, 24));
@@ -228,6 +251,7 @@ public class MainActivity extends Activity {
             Core.Theme chosen = Core.THEMES[id - 200];
             prefs().edit().putString("theme", chosen.id)
                     .putBoolean("dark", chosen.dark).apply();
+            refreshPreview();
         });
         root.addView(themeGroup, lp(-1, -2, 4));
         root.addView(text("The theme recolours the whole keyboard: "
@@ -283,8 +307,8 @@ public class MainActivity extends Activity {
             toast("Keyboard size reset.");
         });
         root.addView(resetSize, lp(-1, -2, 14));
-        root.addView(text("Drag a slider, then open the keyboard to see "
-                + "the change. Reset size brings back the default.",
+        root.addView(text("The live preview at the bottom changes "
+                + "as you drag. Reset size brings back the default.",
                 13, GREY, false), lp(-1, -2, 4));
 
         root.addView(text("Clipboard", 17, INK, true), lp(-1, -2, 24));
@@ -344,7 +368,17 @@ public class MainActivity extends Activity {
         // Do not auto-focus the test box: the keyboard should only
         // appear when the user taps it (step 3), not on app open.
         root.setFocusableInTouchMode(true);
-        setContentView(scroll);
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(Color.WHITE);
+        outer.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        android.view.View previewRule = new android.view.View(this);
+        previewRule.setBackgroundColor(0xFFE5E5E5);
+        outer.addView(previewRule, new LinearLayout.LayoutParams(-1, dp(1)));
+        outer.addView(previewHolder,
+                new LinearLayout.LayoutParams(-1, -2));
+        refreshPreview();
+        setContentView(outer);
         root.requestFocus();
         if (getIntent() != null && getIntent().getBooleanExtra("request_mic", false)
                 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
@@ -353,6 +387,31 @@ public class MainActivity extends Activity {
         }
         checkUpdate(false);
     }
+
+    /** Live preview (v3.1): mirror the saved layout, theme, key
+     *  borders and Keyboard size percents in the pinned preview
+     *  keyboard, resizing its holder to the previewed height. */
+    void refreshPreview() {
+        if (previewKeyboard == null) return;
+        SharedPreferences p = prefs();
+        int layout = Math.max(0, Math.min(2, p.getInt("layout", 0)));
+        previewKeyboard.setMode(layout);
+        previewKeyboard.setTheme(Core.themeById(
+                p.getString("theme", null), p.getBoolean("dark", true)));
+        previewKeyboard.setKeyBorders(p.getBoolean("key_borders", true));
+        previewKeyboard.setSizePrefs(
+                p.getInt("kb_height", 100), p.getInt("kb_spacing", 100),
+                p.getInt("kb_letter", 100), p.getInt("kb_space", 100),
+                p.getInt("kb_corner", 100));
+        previewKeyboard.setSuggestions(new ArrayList<String>());
+        previewKeyboard.setLayoutParams(new LinearLayout.LayoutParams(
+                -1, dp(previewKeyboard.totalHeightDp())));
+        previewKeyboard.requestLayout();
+        previewKeyboard.invalidate();
+        if (previewHolder != null) previewHolder.requestLayout();
+    }
+    KeyboardView previewKeyboard() { return previewKeyboard; }
+    LinearLayout previewHolder() { return previewHolder; }
 
     /** Privacy (v2.7): wipe learned words/pairs and clipboard
      *  history. Pinned clips are kept, as the note under the
@@ -379,8 +438,10 @@ public class MainActivity extends Activity {
         bar.setProgress(Math.max(min, Math.min(max, cur)) - min);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar b, int progress, boolean fromUser) {
-                if (fromUser)
-                    prefs().edit().putInt(key, progress + min).apply();
+                // Save on drag and on Reset's programmatic move alike;
+                // the live preview follows either way (v3.1).
+                prefs().edit().putInt(key, progress + min).apply();
+                refreshPreview();
             }
             @Override public void onStartTrackingTouch(SeekBar b) {}
             @Override public void onStopTrackingTouch(SeekBar b) {}
@@ -394,8 +455,10 @@ public class MainActivity extends Activity {
         s.setTextColor(INK);
         s.setTextSize(16);
         s.setChecked(prefs().getBoolean(key, def));
-        s.setOnCheckedChangeListener((b, checked) ->
-                prefs().edit().putBoolean(key, checked).apply());
+        s.setOnCheckedChangeListener((b, checked) -> {
+            prefs().edit().putBoolean(key, checked).apply();
+            if ("key_borders".equals(key)) refreshPreview();
+        });
         return s;
     }
 

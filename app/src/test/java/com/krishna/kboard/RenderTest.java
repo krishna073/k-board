@@ -795,6 +795,14 @@ public class RenderTest {
         assertEquals(View.VISIBLE, kv.getVisibility());
     }
 
+    static void collectSeekBars(View v, java.util.List<SeekBar> out) {
+        if (v instanceof SeekBar) out.add((SeekBar) v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++)
+                collectSeekBars(g.getChildAt(i), out);
+        }
+    }
     static SeekBar findSeekBar(View v) {
         if (v instanceof SeekBar) return (SeekBar) v;
         if (v instanceof ViewGroup) {
@@ -1784,5 +1792,138 @@ public class RenderTest {
         ShadowLooper.idleMainLooper();
         assertEquals(View.GONE, panel.getVisibility());
         assertEquals(View.VISIBLE, kv.getVisibility());
+    }
+
+    /** v3.1: sending a GIF (share-sheet path, no editor) closes
+     *  the panel and returns to the previous layout; the results
+     *  panel is tall enough that a full row shows. Emoji Kitchen
+     *  Send via the share sheet closes its panel the same way. */
+    @Test public void gifSendClosesPanel() throws Exception {
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().putInt("layout", KeyboardView.MODE_BN).apply();
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        View panel = ((ViewGroup) input).getChildAt(0);
+        KeyboardView kv = (KeyboardView) ((ViewGroup) input).getChildAt(1);
+        float d = kv.getResources().getDisplayMetrics().density;
+
+        svc.onGif();
+        ShadowLooper.idleMainLooper();
+        assertTrue(svc.gifModeActive());
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        assertEquals("GIF panel tall enough for a full results row",
+                248, Math.round(panel.getLayoutParams().height / d));
+        renderView(input, 412, "kboard-gif-v31.png");
+
+        byte[] gif = new byte[]{'G','I','F','8','9','a',1,0,1,0,0,0,0,';'};
+        assertTrue(svc.deliverGifBytes(gif, null));
+        ShadowLooper.idleMainLooper();
+        assertNotNull("share sheet started",
+                org.robolectric.Shadows.shadowOf(svc)
+                        .getNextStartedActivity());
+        assertFalse("gif mode off after send", svc.gifModeActive());
+        assertEquals(View.GONE, panel.getVisibility());
+        assertEquals(View.VISIBLE, kv.getVisibility());
+        assertEquals("back on the previous layout",
+                KeyboardView.MODE_BN, kv.getMode());
+
+        // Emoji Kitchen Send (share sheet) also closes the panel.
+        svc.kitchenFetchEnabled = false;
+        svc.onEmojiKitchen();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        Bitmap b = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        new Canvas(b).drawColor(0xFFFFC93C);
+        java.io.ByteArrayOutputStream bos =
+                new java.io.ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.PNG, 100, bos);
+        svc.kitchenPreviewLoaded(bos.toByteArray());
+        ShadowLooper.idleMainLooper();
+        assertTrue(svc.sendKitchen());
+        ShadowLooper.idleMainLooper();
+        assertEquals("kitchen panel closed after send",
+                View.GONE, panel.getVisibility());
+        assertEquals(View.VISIBLE, kv.getVisibility());
+    }
+
+    /** v3.1: Settings live preview pinned below the scroll;
+     *  dragging a Keyboard size slider and changing the theme
+     *  update the preview immediately. */
+    @Test public void settingsLivePreview() throws Exception {
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().putInt("layout", KeyboardView.MODE_EN)
+                .putString("theme", "dark_glass_teal")
+                .putBoolean("dark", true)
+                .putBoolean("key_borders", true)
+                .putInt("kb_height", 100).putInt("kb_spacing", 100)
+                .putInt("kb_letter", 100).putInt("kb_space", 100)
+                .putInt("kb_corner", 100).apply();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper();
+        View decor = a.getWindow().getDecorView();
+        assertTrue(findText(decor, "Live preview"));
+        KeyboardView preview = a.previewKeyboard();
+        assertNotNull("preview keyboard", preview);
+        assertNotNull("preview holder", a.previewHolder());
+        assertEquals(KeyboardView.MODE_EN, preview.getMode());
+        assertEquals("dark_glass_teal", preview.getTheme().id);
+        assertEquals("100,100,100,100,100", preview.debugSizePrefs());
+        int heightBefore = preview.totalHeightDp();
+
+        // Collect the SeekBars in order: sensitivity, then the five
+        // Keyboard size sliders, then clipboard keep-hours.
+        java.util.List<SeekBar> bars = new ArrayList<>();
+        collectSeekBars(decor, bars);
+        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+        assertTrue("seekbars found: " + bars.size(), bars.size() >= 7);
+        SeekBar heightBar = bars.get(1); // after touch sensitivity
+        heightBar.setProgress(50); // 70 + 50 = 120 percent
+        ShadowLooper.idleMainLooper();
+        assertEquals(120, prefs.getInt("kb_height", 100));
+        assertEquals("preview follows height slider",
+                "120,100,100,100,100", preview.debugSizePrefs());
+        assertTrue("preview taller", preview.totalHeightDp() > heightBefore);
+        float d = preview.getResources().getDisplayMetrics().density;
+        assertEquals("preview holder height follows",
+                preview.totalHeightDp(),
+                Math.round(preview.getLayoutParams().height / d));
+
+        // Theme change recolours the preview at once.
+        android.widget.RadioButton gold = null;
+        stack.push(decor);
+        while (!stack.isEmpty()) {
+            View v = stack.pop();
+            if (v instanceof android.widget.RadioButton
+                    && "Midnight Gold".equals(
+                            ((android.widget.RadioButton) v).getText().toString()))
+                gold = (android.widget.RadioButton) v;
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++)
+                    stack.push(g.getChildAt(i));
+            }
+        }
+        assertNotNull(gold);
+        gold.performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals("preview theme follows",
+                "midnight_gold", preview.getTheme().id);
+
+        decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 412 * 3, 915 * 3);
+        Bitmap bmp = Bitmap.createBitmap(412 * 3, 915 * 3, Bitmap.Config.ARGB_8888);
+        decor.draw(new Canvas(bmp));
+        try (FileOutputStream fos = new FileOutputStream(
+                new File(OUT + "kboard-settings-preview.png"))) {
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
+        }
+        System.out.println("RENDER kboard-settings-preview.png");
+        prefs.edit().putInt("kb_height", 100)
+                .putString("theme", "dark_glass_teal").apply();
     }
 }

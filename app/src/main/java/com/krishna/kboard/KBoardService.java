@@ -1265,6 +1265,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             chooser.addFlags(
                     android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(chooser);
+            hidePanel();
             return true;
         } catch (Exception e) {
             toast("Could not send the sticker.");
@@ -1885,7 +1886,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         gifGrid.setColumnCount(3);
         panelContent.addView(gifGrid);
         refreshGifQueryView();
-        setPanelHeight(170);
+        setPanelHeight(248);
         if (panel != null) panel.setVisibility(View.VISIBLE);
         if (panelScroll != null) panelScroll.scrollTo(0, 0);
         keyboard.setVisibility(View.VISIBLE);
@@ -1994,7 +1995,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         iv.setBackgroundColor(theme().card);
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-        lp.width = 0; lp.height = dp(84);
+        lp.width = 0; lp.height = dp(76);
         lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         grid.addView(iv, lp);
@@ -2023,62 +2024,77 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     /** Tap GIF: insert into the editor if it accepts image/gif,
-     *  otherwise open the Android share sheet with the GIF file. */
+     *  otherwise open the Android share sheet with the GIF file.
+     *  Either way the panel closes once the GIF is on its way
+     *  (v3.1: Krishna found it stayed open after sending). */
     private void sendGif(final String url, final TextView status) {
         status.setText("Sending GIF…");
         new Thread(() -> {
             try {
-                byte[] bytes = httpBytes(url);
-                java.io.File dest = ApkProvider.gifFile(this);
-                java.io.FileOutputStream fos = new java.io.FileOutputStream(dest);
-                fos.write(bytes); fos.close();
-                runOnUiThread(() -> {
-                    boolean inserted = false;
-                    try {
-                        InputConnection c = ic();
-                        EditorInfo info = getCurrentInputEditorInfo();
-                        if (c != null && info != null
-                                && android.os.Build.VERSION.SDK_INT >= 25
-                                && info.contentMimeTypes != null) {
-                            for (String mime : info.contentMimeTypes) {
-                                if (mime != null && (mime.equals("image/gif")
-                                        || mime.equals("image/*"))) {
-                                    android.view.inputmethod.InputContentInfo content =
-                                            new android.view.inputmethod.InputContentInfo(
-                                                    ApkProvider.gifUri(),
-                                                    new android.content.ClipDescription(
-                                                            "GIF", new String[]{"image/gif"}),
-                                                    null);
-                                    inserted = c.commitContent(content,
-                                            InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
-                                            null);
-                                    break;
-                                }
-                            }
-                        }
-                    } catch (Exception ignored) {}
-                    if (inserted) {
-                        hidePanel();
-                    } else {
-                        try {
-                            android.content.Intent share = new android.content.Intent(
-                                    android.content.Intent.ACTION_SEND);
-                            share.setType("image/gif");
-                            share.putExtra(android.content.Intent.EXTRA_STREAM,
-                                    ApkProvider.gifUri());
-                            share.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            android.content.Intent chooser = android.content.Intent
-                                    .createChooser(share, "Send GIF");
-                            chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(chooser);
-                        } catch (Exception e) {
-                            status.setText("Could not send the GIF.");
-                        }
-                    }
-                });
+                final byte[] bytes = httpBytes(url);
+                runOnUiThread(() -> deliverGifBytes(bytes, status));
             } catch (Exception e) {
                 runOnUiThread(() -> status.setText("Could not download the GIF. Try again."));
             }
         }).start();
+    }
+
+    /** Write + insert/share a downloaded GIF, then close the panel
+     *  and return to the layout the user was on. Package-private so
+     *  tests can drive the exact send path without the network. */
+    boolean deliverGifBytes(byte[] bytes, TextView status) {
+        try {
+            java.io.File dest = ApkProvider.gifFile(this);
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(dest);
+            fos.write(bytes); fos.close();
+        } catch (Exception e) {
+            if (status != null) status.setText("Could not send the GIF.");
+            return false;
+        }
+        boolean inserted = false;
+        try {
+            InputConnection c = ic();
+            EditorInfo info = getCurrentInputEditorInfo();
+            if (c != null && info != null
+                    && android.os.Build.VERSION.SDK_INT >= 25
+                    && info.contentMimeTypes != null) {
+                for (String mime : info.contentMimeTypes) {
+                    if (mime != null && (mime.equals("image/gif")
+                            || mime.equals("image/*"))) {
+                        android.view.inputmethod.InputContentInfo content =
+                                new android.view.inputmethod.InputContentInfo(
+                                        ApkProvider.gifUri(),
+                                        new android.content.ClipDescription(
+                                                "GIF", new String[]{"image/gif"}),
+                                        null);
+                        inserted = c.commitContent(content,
+                                InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                                null);
+                        break;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        if (inserted) {
+            hidePanel();
+            return true;
+        }
+        try {
+            android.content.Intent share = new android.content.Intent(
+                    android.content.Intent.ACTION_SEND);
+            share.setType("image/gif");
+            share.putExtra(android.content.Intent.EXTRA_STREAM,
+                    ApkProvider.gifUri());
+            share.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            android.content.Intent chooser = android.content.Intent
+                    .createChooser(share, "Send GIF");
+            chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(chooser);
+            hidePanel();
+            return true;
+        } catch (Exception e) {
+            if (status != null) status.setText("Could not send the GIF.");
+            return false;
+        }
     }
 }
