@@ -37,7 +37,7 @@ public class KeyboardView extends View {
     }
 
     static final int A_CHAR = 0, A_SHIFT = 1, A_DEL = 2, A_SPACE = 3, A_ENTER = 4,
-            A_SYM = 5, A_GLOBE = 6, A_EMOJI = 7, A_CURSOR = 8;
+            A_SYM = 5, A_GLOBE = 6, A_EMOJI = 7, A_CURSOR = 8, A_SYM2 = 9;
 
     static class Key {
         String label, output, sub;
@@ -54,7 +54,7 @@ public class KeyboardView extends View {
 
     private Listener listener;
     private int mode = MODE_BN;
-    private boolean symbols = false;
+    private int symPage = 0; // 0 = letters, 1/2 = Gboard symbols pages
     private boolean shifted = false, capsLock = false;
     private final Core.BnKarState karState = new Core.BnKarState();
     private boolean dark = true;
@@ -94,7 +94,7 @@ public class KeyboardView extends View {
     public void setDark(boolean d) { dark = d; invalidate(); }
 
     public void setMode(int m) {
-        mode = m; symbols = false; shifted = false; capsLock = false; karState.reset();
+        mode = m; symPage = 0; shifted = false; capsLock = false; karState.reset();
         rebuild(); requestLayout(); invalidate();
     }
     public void setSuggestions(List<String> s) {
@@ -124,6 +124,24 @@ public class KeyboardView extends View {
         return rows.size() > 3 && rows.get(3).size() > 6
                 ? rows.get(3).get(6).label : null;
     }
+    /** For tests/screenshots: open a symbols page (1 or 2). */
+    public void debugShowSymbols(int page) {
+        symPage = page; rebuild(); requestLayout(); invalidate();
+    }
+    public int debugSymPage() { return symPage; }
+    /** For tests: key labels per row, space-joined. */
+    public java.util.List<String> debugRowLabels() {
+        java.util.List<String> out = new ArrayList<>();
+        for (List<Key> row : rows) {
+            StringBuilder sb = new StringBuilder();
+            for (Key k : row) {
+                if (sb.length() > 0) sb.append(' ');
+                sb.append(k.label);
+            }
+            out.add(sb.toString());
+        }
+        return out;
+    }
     /** For tests: currently selected long-press alternate, or null. */
     public String debugPopupSelected() {
         return popupAlts != null && popupIndex >= 0 ? popupAlts[popupIndex] : null;
@@ -135,7 +153,7 @@ public class KeyboardView extends View {
         // Bengali has 6 rows (5 letter + bottom). v1.7 Gboard proportions:
         // 44dp toolbar + 6 x 47dp rows + 4dp = 330dp total (was 366dp).
         // Other layouts: 52dp rows.
-        return dp(mode == MODE_BN && !symbols ? 47 : 52);
+        return dp(mode == MODE_BN && symPage == 0 ? 47 : 52);
     }
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
@@ -191,7 +209,7 @@ public class KeyboardView extends View {
 
     private void rebuild() {
         rows = new ArrayList<>();
-        if (symbols) { buildSymbols(); return; }
+        if (symPage > 0) { buildSymbols(); return; }
         if (mode == MODE_BN) {
             // Top row: vowels, or the just-typed consonant's kar forms.
             List<Key> top = new ArrayList<>();
@@ -293,26 +311,36 @@ public class KeyboardView extends View {
     }
 
     private void buildSymbols() {
-        boolean bn = mode != MODE_EN;
+        // Gboard symbols pages (v1.8), from Krishna's screenshot:
+        // page 1: digits / @ # $ _ & - + ( ) / / =\< * " ' : ; ! ? ⌫ /
+        //         ABC , 12/34 space . ⏎
+        // =\< or 12/34 opens page 2; ?123 or =\< there returns to
+        // page 1; ABC (অআ in Bengali) returns to the letters.
+        boolean bn = mode == MODE_BN;
         rows.add(rowOf(bn ? new String[]{"১","২","৩","৪","৫","৬","৭","৮","৯","০"}
                           : new String[]{"1","2","3","4","5","6","7","8","9","0"}));
-        rows.add(rowOf("@","#","৳","%","&","-","+","(",")","/"));
-        List<Key> r3 = new ArrayList<>();
-        r3.add(new Key("=/<", A_SYM, 1.4f));
-        for (String s : new String[]{"*","\"","'",":",";","!","?"}) r3.add(ch(s));
-        r3.add(new Key("⌫", A_DEL, 1.4f));
-        rows.add(r3);
-        if (bn) rows.add(rowOf("ং","ঃ","ঁ","্","।","॥","–","—","…","~"));
-        else rows.add(rowOf("[","]","{","}","<",">","=","_","|","~"));
+        if (symPage == 1) {
+            rows.add(rowOf(bn ? Core.SYM1_ROW2_BN : Core.SYM1_ROW2_EN));
+            List<Key> r3 = new ArrayList<>();
+            r3.add(new Key("=\\<", A_SYM2, 1.5f));
+            for (String t : Core.SYM1_ROW3) r3.add(ch(t));
+            r3.add(new Key("⌫", A_DEL, 1.5f));
+            rows.add(r3);
+        } else {
+            rows.add(rowOf(bn ? Core.SYM2_ROW2_BN : Core.SYM2_ROW2_EN));
+            List<Key> r3 = new ArrayList<>();
+            r3.add(new Key(bn ? "?১২৩" : "?123", A_SYM2, 1.5f));
+            for (String t : (bn ? Core.SYM2_ROW3_BN : Core.SYM2_ROW3_EN)) r3.add(ch(t));
+            r3.add(new Key("⌫", A_DEL, 1.5f));
+            rows.add(r3);
+        }
         List<Key> bottom = new ArrayList<>();
-        bottom.add(new Key(mode == MODE_BN ? "বাংলা" : "ABC", A_SYM, 1.4f));
+        bottom.add(new Key(bn ? "অআ" : "ABC", A_SYM, 1.4f));
         bottom.add(ch(","));
-        bottom.add(new Key("😊", A_EMOJI, 1f));
-        if (mode != MODE_BN) bottom.add(new Key("🌐", A_GLOBE, 1f));
-        bottom.add(new Key(mode == MODE_BN ? "বাংলা" : mode == MODE_AVRO ? "অভ্র" : "English",
+        bottom.add(new Key(symPage == 1 ? "12/34" : "=\\<", A_SYM2, 1f));
+        bottom.add(new Key(bn ? "বাংলা" : mode == MODE_AVRO ? "অভ্র" : "English",
                 A_SPACE, 3.6f));
-        if (mode == MODE_BN) bottom.add(new Key("⇤⇥", A_CURSOR, 1f));
-        bottom.add(ch(bn ? "।" : "."));
+        bottom.add(ch(mode == MODE_EN ? "." : "।"));
         bottom.add(new Key("⏎", A_ENTER, 1.4f));
         rows.add(bottom);
         if (getWidth() > 0) layoutKeys(getWidth());
@@ -566,7 +594,7 @@ public class KeyboardView extends View {
     /** Long-press alternate chosen. */
     private void handleAlt(String alt) {
         if (listener == null) return;
-        if (mode == MODE_BN && !symbols) {
+        if (mode == MODE_BN && symPage == 0) {
             if (alt.equals("্")) {
                 listener.onChar(alt);
                 karState.onHasanta();
@@ -597,26 +625,26 @@ public class KeyboardView extends View {
         if (listener == null) return;
         switch (k.action) {
             case A_CHAR:
-                if (mode == MODE_BN && !symbols && k.output.equals("্")) {
+                if (mode == MODE_BN && symPage == 0 && k.output.equals("্")) {
                     // Dedicated hasanta key: next consonant forms a conjunct.
                     listener.onChar("্");
                     karState.onHasanta();
                     rebuild(); requestLayout();
-                } else if (mode == MODE_BN && !symbols && k.output.equals("্য")
+                } else if (mode == MODE_BN && symPage == 0 && k.output.equals("্য")
                         && karState.karActive()) {
                     // র key turned into ্য: appends like the fola alternate,
                     // e.g. জন + ্য = জন্য. Never replaces the previous letter.
                     listener.onChar("্য");
                     karState.onReplaced(karState.base() + "্য");
                     rebuild(); requestLayout();
-                } else if (mode == MODE_BN && !symbols && k.karForm && karState.karActive()) {
+                } else if (mode == MODE_BN && symPage == 0 && k.karForm && karState.karActive()) {
                     if (!k.output.equals(karState.base()))
                         listener.onReplace(karState.base(), k.output);
                     karState.reset();
                     rebuild(); requestLayout();
                 } else {
                     listener.onChar(k.output);
-                    if (mode == MODE_BN && !symbols) {
+                    if (mode == MODE_BN && symPage == 0) {
                         karState.onTyped(k.output);
                         rebuild(); requestLayout();
                     } else if (mode != MODE_BN && shifted && !capsLock) {
@@ -648,7 +676,11 @@ public class KeyboardView extends View {
                 break;
             case A_SYM:
                 karState.reset();
-                symbols = !symbols; rebuild(); requestLayout();
+                symPage = symPage == 0 ? 1 : 0; rebuild(); requestLayout();
+                break;
+            case A_SYM2:
+                karState.reset();
+                symPage = symPage == 1 ? 2 : 1; rebuild(); requestLayout();
                 break;
             case A_GLOBE:
                 karState.reset();

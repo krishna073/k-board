@@ -371,11 +371,48 @@ public final class Core {
         ALTS.put("ঃ", new String[]{"ঁ"});
         ALTS.put("ৎ", new String[]{"ত"});
         ALTS.put("ক্ষ", new String[]{"জ্ঞ", "ত্র"});
+        // Symbols-page long-press extras (v1.8, Gboard-style page 2).
+        ALTS.put("$", new String[]{"£", "€", "¥", "৳"});
+        ALTS.put("৳", new String[]{"$", "£", "€", "¥"});
+        ALTS.put("%", new String[]{"÷", "‰"});
+        ALTS.put("~", new String[]{"≈"});
+        ALTS.put("`", new String[]{"´"});
+        ALTS.put("|", new String[]{"¦"});
+        ALTS.put("•", new String[]{"·", "©", "®", "™", "✓"});
+        ALTS.put("^", new String[]{"√", "π"});
+        ALTS.put("°", new String[]{"Δ", "¶"});
+        ALTS.put("=", new String[]{"≠", "≈"});
+        ALTS.put("<", new String[]{"≤", "«"});
+        ALTS.put(">", new String[]{"≥", "»"});
+        ALTS.put("-", new String[]{"–", "—", "•"});
+        ALTS.put(".", new String[]{"…", "•"});
     }
     public static String[] alternatesFor(String key) {
         String[] a = ALTS.get(key);
         return a == null ? new String[0] : a;
     }
+
+    // ---------- Symbols pages (v1.8, matching Gboard) ----------
+    // Page 1, English/Avro: digits / @ # $ _ & - + ( ) / /
+    // =\< * " ' : ; ! ? delete / ABC , 12/34 space . enter
+    public static final String[] SYM1_ROW2_EN =
+            {"@", "#", "$", "_", "&", "-", "+", "(", ")", "/"};
+    // Page 1, Bengali: Bengali digits, taka sign instead of $, rest mirrors.
+    public static final String[] SYM1_ROW2_BN =
+            {"@", "#", "৳", "_", "&", "-", "+", "(", ")", "/"};
+    public static final String[] SYM1_ROW3 =
+            {"*", "\"", "'", ":", ";", "!", "?"};
+    // Page 2 (via =\< or the 12/34 key), English/Avro. Long-press gives
+    // the rarer signs (currency, math, ©®™✓) via alternatesFor above.
+    public static final String[] SYM2_ROW2_EN =
+            {"[", "]", "{", "}", "<", ">", "=", "\\", "^", "°"};
+    public static final String[] SYM2_ROW3_EN =
+            {"%", "৳", "~", "`", "|", "•"};
+    // Page 2, Bengali: Bengali marks first, then the rest.
+    public static final String[] SYM2_ROW2_BN =
+            {"ং", "ঃ", "ঁ", "॥", "–", "—", "…", "~", "`", "|"};
+    public static final String[] SYM2_ROW3_BN =
+            {"%", "$", "[", "]", "{", "}"};
 
     // ---------- Toolbar / voice / GIF (v1.5) ----------
     public static final String[] TOOLBAR =

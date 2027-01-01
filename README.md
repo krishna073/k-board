@@ -20,7 +20,11 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
   other fola forms.
 - **Avro phonetic:** ami, kemon, bhalo, bangla type the Bengali words.
 - **English QWERTY**, offline word suggestions, emoji panel, clipboard
-  (stays on the phone), Bengali digits, symbols page with ৳.
+  (stays on the phone), Bengali digits.
+- **Symbols pages (v1.8)** match Gboard: `1-0`, `@ # $ _ & - + ( ) /`,
+  `=\< * " ' : ; ! ?`, bottom `ABC , 12/34 English .` enter; `=\<` or
+  `12/34` opens page 2 (brackets, `%`, taka sign, long-press extras).
+  Bengali symbols mirror this with Bengali digits and the taka sign.
 - Long-press the spacebar to switch layouts; slide on the spacebar or the
   cursor key to move the cursor.
 - **Gboard-like height (v1.7):** ~330dp total including the toolbar,
@@ -54,7 +58,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 1.7 8` → `~/workspace/your_files/KBoard-1.7.apk`
+- Build: `./build-manual.sh 1.8 9` → `~/workspace/your_files/KBoard-1.8.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

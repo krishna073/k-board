@@ -23,7 +23,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build8/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build9/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -379,6 +379,75 @@ public class RenderTest {
         findButton(input, "← ফিরে যাও").performClick();
         assertEquals(View.VISIBLE, kv.getVisibility());
         assertEquals(KeyboardView.MODE_BN, kv.getMode());
+    }
+
+    /** v1.8: symbols pages match Gboard (Krishna's screenshot):
+     *  1-0 / @ # $ _ & - + ( ) / / =\< * " ' : ; ! ? ⌫ /
+     *  ABC , 12/34 English . ⏎ — and page 2 via =\< or 12/34. */
+    @Test public void symbolsPagesMatchGboard() throws Exception {
+        KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
+        kv.setDark(true);
+        kv.setMode(KeyboardView.MODE_EN);
+        kv.setListener(new KeyboardView.Listener() {
+            public void onChar(String t) {}
+            public void onDelete() {}
+            public void onSpace() {}
+            public void onEnter() {}
+            public void onGlobe() {}
+            public void onEmoji() {}
+            public void onClipboard() {}
+            public void onMenu() {}
+            public void onGif() {}
+            public void onSettings() {}
+            public void onVoice() {}
+            public void onSuggestion(String w) {}
+            public void onReplace(String o, String n) {}
+            public void onCursorMove(int d) {}
+            public void onPressFeedback() {}
+        });
+        kv.debugShowSymbols(1);
+        assertEquals(Arrays.asList(
+                "1 2 3 4 5 6 7 8 9 0",
+                "@ # $ _ & - + ( ) /",
+                "=\\< * \" ' : ; ! ? ⌫",
+                "ABC , 12/34 English . ⏎"), kv.debugRowLabels());
+        kv.setSuggestions(new ArrayList<String>());
+        renderView(kv, 412, "kboard-symbols.png");
+
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        long t = 4000;
+        // Tap =\< (row 3 first key, y = 44 + 2*52 + 26) -> page 2.
+        tapKey(kv, 30, 174, t);
+        assertEquals(2, kv.debugSymPage());
+        assertEquals(Arrays.asList(
+                "1 2 3 4 5 6 7 8 9 0",
+                "[ ] { } < > = \\ ^ °",
+                "?123 % ৳ ~ ` | • ⌫",
+                "ABC , =\\< English . ⏎"), kv.debugRowLabels());
+        renderView(kv, 412, "kboard-symbols2.png");
+        // Tap ?123 -> back to page 1; tap 12/34 (bottom) -> page 2 again.
+        tapKey(kv, 30, 174, t + 200);
+        assertEquals(1, kv.debugSymPage());
+        tapKey(kv, 118, 226, t + 400);
+        assertEquals(2, kv.debugSymPage());
+        // Tap ABC (bottom first key) -> back to letters.
+        tapKey(kv, 28, 226, t + 600);
+        assertEquals(0, kv.debugSymPage());
+
+        // Bengali symbols mirror the structure with Bengali digits + ৳.
+        kv.setMode(KeyboardView.MODE_BN);
+        kv.debugShowSymbols(1);
+        assertEquals(Arrays.asList(
+                "১ ২ ৩ ৪ ৫ ৬ ৭ ৮ ৯ ০",
+                "@ # ৳ _ & - + ( ) /",
+                "=\\< * \" ' : ; ! ? ⌫",
+                "অআ , 12/34 বাংলা । ⏎"), kv.debugRowLabels());
+        kv.debugShowSymbols(2);
+        assertEquals("অআ , =\\< বাংলা । ⏎", kv.debugRowLabels().get(3));
     }
 
     @Test public void avroThroughServiceBufferLogic() {

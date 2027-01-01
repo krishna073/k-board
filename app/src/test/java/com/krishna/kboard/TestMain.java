@@ -308,6 +308,27 @@ public class TestMain {
         cs.clear();
         ok("clip clear", cs.items().isEmpty());
 
+        // Symbols pages (v1.8, Gboard layout)
+        eq("sym1 row2 en", "@ # $ _ & - + ( ) /",
+                String.join(" ", Core.SYM1_ROW2_EN));
+        eq("sym1 row2 bn", "@ # ৳ _ & - + ( ) /",
+                String.join(" ", Core.SYM1_ROW2_BN));
+        eq("sym1 row3", "* \" ' : ; ! ?",
+                String.join(" ", Core.SYM1_ROW3));
+        eq("sym2 row2 en", "[ ] { } < > = \\ ^ °",
+                String.join(" ", Core.SYM2_ROW2_EN));
+        eq("sym2 row3 en", "% ৳ ~ ` | •",
+                String.join(" ", Core.SYM2_ROW3_EN));
+        ok("sym2 bn has % $ brackets",
+                contains(Core.SYM2_ROW3_BN, "%") && contains(Core.SYM2_ROW3_BN, "$")
+                        && contains(Core.SYM2_ROW3_BN, "["));
+        ok("alt $ currency", contains(Core.alternatesFor("$"), "£")
+                && contains(Core.alternatesFor("$"), "৳"));
+        ok("alt bullet marks", contains(Core.alternatesFor("•"), "©")
+                && contains(Core.alternatesFor("•"), "✓"));
+        ok("alt caret math", contains(Core.alternatesFor("^"), "√")
+                && contains(Core.alternatesFor("^"), "π"));
+
         System.out.println("JVM harness: " + pass + " passed, " + fail + " failed"
                 + " (bn words=" + Words.BENGALI.length
                 + ", en words=" + Words.ENGLISH.length + ")");
