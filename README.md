@@ -128,12 +128,13 @@ no trackers.
   proportions at any slider setting (v3.4): a maxed spacing or
   corner slider no longer squashes those fewer-row keys into
   flat ovals, while the letter rows follow the sliders fully.
-- **Live preview (v3.1, refined v3.2):** a preview keyboard
-  pinned below the settings list while the Keyboard size
-  section is on screen, so dragging the size sliders changes
-  it live; it goes away in every other settings section.
-  Theme and default-layout changes recolour/relayout it at
-  once. It is a picture only and does not type.
+- **Live preview (v3.1, refined v3.2 and v3.5):** a preview
+  keyboard pinned below the settings list that rises only
+  while a Keyboard size slider is being dragged (or Reset
+  size is tapped) and drops away a few seconds after;
+  scrolling past the section never raises it. Theme and
+  default-layout changes update it while it is up. It is a
+  picture only and does not type.
 - **GIF panel (v3.1, refined v3.2):** takes the whole
   keyboard area — back arrow, search box and results grid.
   Tap the search box and the English keyboard rises for

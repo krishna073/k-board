@@ -61,7 +61,7 @@ public class RenderTest {
         decor.layout(0, 0, 412 * 3, 915 * 3);
         a.settingsScroll().scrollTo(0, a.sizeSectionTitle().getTop());
         ShadowLooper.idleMainLooper();
-        a.updatePreviewVisibility();
+        a.showPreviewBriefly();
         assertEquals("preview visible for render", View.VISIBLE,
                 a.previewHolder().getVisibility());
         decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
@@ -1978,34 +1978,62 @@ public class RenderTest {
         KeyboardView preview = a.previewKeyboard();
         assertNotNull("preview keyboard", preview);
         assertNotNull("preview holder", a.previewHolder());
-        // v3.2: preview only while the Keyboard size section is
-        // on screen — hidden at the top, shown at the size
-        // section, hidden again past it.
+        // v3.5: scrolling never raises the preview — not at the
+        // top, not at the Keyboard size section, not past it.
         decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
         decor.layout(0, 0, 412 * 3, 915 * 3);
         ShadowLooper.idleMainLooper();
-        a.updatePreviewVisibility();
         assertEquals("preview hidden at top", View.GONE,
                 a.previewHolder().getVisibility());
         int sizeTop = a.sizeSectionTitle().getTop();
         assertTrue("size section laid out", sizeTop > 0);
         a.settingsScroll().scrollTo(0, sizeTop);
         ShadowLooper.idleMainLooper();
-        a.updatePreviewVisibility();
-        assertEquals("preview shown at size section", View.VISIBLE,
-                a.previewHolder().getVisibility());
+        assertEquals("scroll to size section does not raise preview",
+                View.GONE, a.previewHolder().getVisibility());
         a.settingsScroll().scrollTo(0,
                 a.sizeSectionEnd().getTop()
                         + a.sizeSectionEnd().getHeight() + 30);
         ShadowLooper.idleMainLooper();
-        a.updatePreviewVisibility();
         assertEquals("preview hidden past size section", View.GONE,
                 a.previewHolder().getVisibility());
         a.settingsScroll().scrollTo(0, sizeTop);
         ShadowLooper.idleMainLooper();
-        a.updatePreviewVisibility();
-        assertEquals("preview back at size section", View.VISIBLE,
+        assertEquals("scroll back does not raise preview", View.GONE,
+                a.previewHolder().getVisibility());
+        // Dragging a size slider raises it; a few seconds after
+        // the drag it drops away by itself.
+        java.util.List<SeekBar> bars0 = new ArrayList<>();
+        collectSeekBars(decor, bars0);
+        SeekBar heightBar0 = bars0.get(1);
+        // Simulate the drag callbacks a real finger produces
+        // (Robolectric touch dispatch does not reach SeekBar's
+        // tracking listener reliably).
+        java.lang.reflect.Field lf = SeekBar.class
+                .getDeclaredField("mOnSeekBarChangeListener");
+        lf.setAccessible(true);
+        SeekBar.OnSeekBarChangeListener listener =
+                (SeekBar.OnSeekBarChangeListener) lf.get(heightBar0);
+        assertNotNull(listener);
+        listener.onStartTrackingTouch(heightBar0);
+        listener.onProgressChanged(heightBar0,
+                heightBar0.getProgress(), true);
+        ShadowLooper.idleMainLooper();
+        assertEquals("slider drag raises preview", View.VISIBLE,
+                a.previewHolder().getVisibility());
+        listener.onStopTrackingTouch(heightBar0);
+        ShadowLooper.idleMainLooper();
+        ShadowLooper.idleMainLooper(
+                MainActivity.PREVIEW_HIDE_DELAY_MS + 100,
+                java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertEquals("preview drops away after the drag", View.GONE,
+                a.previewHolder().getVisibility());
+        // Reset the height the touch may have changed, then raise
+        // the preview for the render below.
+        prefs.edit().putInt("kb_height", 100).apply();
+        a.showPreviewBriefly();
+        assertEquals("preview shown for render", View.VISIBLE,
                 a.previewHolder().getVisibility());
         assertEquals(KeyboardView.MODE_EN, preview.getMode());
         assertEquals("dark_glass_teal", preview.getTheme().id);

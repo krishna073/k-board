@@ -48,9 +48,11 @@ public class MainActivity extends Activity {
     private TextView tick1;
     private TextView tick2;
     // Live keyboard preview (v3.1), pinned under the settings
-    // scroll so size/theme changes are visible while dragging.
-    // v3.2: only while the Keyboard size section is on screen —
-    // Krishna does not want it up all the time.
+    // scroll so size changes are visible while dragging.
+    // v3.5: it rises only while a Keyboard size slider is being
+    // dragged (or Reset is tapped) and drops away a few seconds
+    // after — scrolling past the section must not raise it
+    // (Krishna was only scrolling down to Check for updates).
     private KeyboardView previewKeyboard;
     private LinearLayout previewHolder;
     private android.view.View previewRule;
@@ -59,6 +61,10 @@ public class MainActivity extends Activity {
     private LinearLayout outerLayout;
     private android.view.View sizeSectionTitle;
     private android.view.View sizeSectionEnd;
+    private final android.os.Handler previewHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable hidePreviewRunnable = this::hidePreview;
+    static final long PREVIEW_HIDE_DELAY_MS = 4000;
     int pickerRequests;   // tests: Select button reached the picker call
 
     private SharedPreferences prefs() {
@@ -147,10 +153,10 @@ public class MainActivity extends Activity {
 
         // Live preview (v3.1): Krishna asked to watch the keyboard
         // change while he drags the Keyboard size sliders, so the
-        // preview is pinned below the scrolling settings. v3.2: it
-        // only rises while the Keyboard size section is on screen
-        // and goes away everywhere else. Picture only — touches
-        // do nothing.
+        // preview is pinned below the scrolling settings. v3.5:
+        // it rises only while a size slider is dragged and drops
+        // away a few seconds later; scrolling alone never raises
+        // it. Picture only — touches do nothing.
         previewHolder = new LinearLayout(this);
         previewHolder.setOrientation(LinearLayout.VERTICAL);
         previewHolder.setBackgroundColor(Color.WHITE);
@@ -318,11 +324,12 @@ public class MainActivity extends Activity {
             e.apply();
             for (int i = 0; i < sizeBars.size(); i++)
                 sizeBars.get(i).setProgress(100 - sizeRanges[i][0]);
+            showPreviewBriefly();
             toast("Keyboard size reset.");
         });
         root.addView(resetSize, lp(-1, -2, 14));
-        sizeSectionEnd = text("The live preview changes "
-                + "as you drag. Reset size brings back the default.",
+        sizeSectionEnd = text("Drag a slider and the live preview "
+                + "appears below. Reset size brings back the default.",
                 13, GREY, false);
         root.addView(sizeSectionEnd, lp(-1, -2, 4));
 
@@ -394,12 +401,7 @@ public class MainActivity extends Activity {
         outer.addView(previewRule, new LinearLayout.LayoutParams(-1, dp(1)));
         outer.addView(previewHolder,
                 new LinearLayout.LayoutParams(-1, -2));
-        scroll.setOnScrollChangeListener(
-                (v, x, y, oldX, oldY) -> updatePreviewVisibility());
-        root.addOnLayoutChangeListener((v, l, t, r, b,
-                ol, ot, orr, ob) -> updatePreviewVisibility());
         refreshPreview();
-        scroll.post(this::updatePreviewVisibility);
         setContentView(outer);
         root.requestFocus();
         if (getIntent() != null && getIntent().getBooleanExtra("request_mic", false)
@@ -438,56 +440,25 @@ public class MainActivity extends Activity {
     android.view.View sizeSectionTitle() { return sizeSectionTitle; }
     android.view.View sizeSectionEnd() { return sizeSectionEnd; }
 
-    /** Top of a settings view in root (scroll content) coordinates. */
-    private int topInRoot(android.view.View v) {
-        int top = 0;
-        android.view.View cur = v;
-        while (cur != null && cur != settingsRoot) {
-            top += cur.getTop();
-            android.view.ViewParent parent = cur.getParent();
-            cur = parent instanceof android.view.View
-                    ? (android.view.View) parent : null;
-        }
-        return top;
+    /** v3.5: raise the live preview while a Keyboard size
+     *  slider is dragged (or Reset tapped); it drops away a few
+     *  seconds after the last drag. Scrolling, theme, layout
+     *  and key-borders changes never raise it. */
+    void showPreviewBriefly() {
+        if (previewHolder == null) return;
+        refreshPreview();
+        previewHolder.setVisibility(android.view.View.VISIBLE);
+        if (previewRule != null)
+            previewRule.setVisibility(android.view.View.VISIBLE);
+        previewHandler.removeCallbacks(hidePreviewRunnable);
+        previewHandler.postDelayed(hidePreviewRunnable,
+                PREVIEW_HIDE_DELAY_MS);
     }
-
-    /** v3.2: the live preview rises only while the Keyboard size
-     *  section is in the visible window and goes away elsewhere.
-     *  The window is the area above where the preview sits
-     *  (outer height minus preview height), computed the same
-     *  whether the preview is shown or hidden, so toggling it
-     *  cannot flip the decision back and forth. */
-    void updatePreviewVisibility() {
-        if (previewHolder == null || settingsScroll == null
-                || sizeSectionTitle == null || sizeSectionEnd == null)
-            return;
-        int secTop = topInRoot(sizeSectionTitle);
-        int secBottom = topInRoot(sizeSectionEnd)
-                + sizeSectionEnd.getHeight();
-        if (secBottom <= secTop) return;
-        int winTop = settingsScroll.getScrollY();
-        int outerH = outerLayout != null && outerLayout.getHeight() > 0
-                ? outerLayout.getHeight() : settingsScroll.getHeight();
-        if (outerH <= 0) return;
-        int previewH = previewHolder.getHeight() > 0
-                ? previewHolder.getHeight()
-                : dp(previewKeyboard.totalHeightDp() + 28);
-        int winH = outerH - previewH;
-        if (winH < outerH / 3) winH = outerH / 2;
-        // The Keyboard size title itself must be in the window
-        // (with room for the first sliders under it). The whole
-        // section is shorter than the window, so every slider is
-        // reachable with the title on screen; once the title
-        // scrolls away — Clipboard, Privacy and beyond — the
-        // preview goes away too.
-        boolean show = secTop >= winTop - dp(24)
-                && secTop + dp(120) < winTop + winH;
-        int vis = show ? android.view.View.VISIBLE
-                : android.view.View.GONE;
-        if (previewHolder.getVisibility() != vis)
-            previewHolder.setVisibility(vis);
-        if (previewRule != null && previewRule.getVisibility() != vis)
-            previewRule.setVisibility(vis);
+    void hidePreview() {
+        if (previewHolder != null)
+            previewHolder.setVisibility(android.view.View.GONE);
+        if (previewRule != null)
+            previewRule.setVisibility(android.view.View.GONE);
     }
 
     /** Privacy (v2.7): wipe learned words/pairs and clipboard
@@ -515,13 +486,20 @@ public class MainActivity extends Activity {
         bar.setProgress(Math.max(min, Math.min(max, cur)) - min);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar b, int progress, boolean fromUser) {
-                // Save on drag and on Reset's programmatic move alike;
-                // the live preview follows either way (v3.1).
+                // Save on drag and on Reset's programmatic move alike.
                 prefs().edit().putInt(key, progress + min).apply();
-                refreshPreview();
+                // Only a real drag raises the preview (v3.5);
+                // Reset raises it from its own click handler.
+                if (fromUser) showPreviewBriefly();
+                else refreshPreview();
             }
-            @Override public void onStartTrackingTouch(SeekBar b) {}
-            @Override public void onStopTrackingTouch(SeekBar b) {}
+            @Override public void onStartTrackingTouch(SeekBar b) {
+                showPreviewBriefly();
+            }
+            @Override public void onStopTrackingTouch(SeekBar b) {
+                // Restart the hide timer from finger-up.
+                showPreviewBriefly();
+            }
         });
         return bar;
     }
