@@ -589,7 +589,13 @@ public final class Core {
      *  (জন্য, অবস্থা, place names…) always rank well. */
     public static final class Dict {
         private final List<String> words = new ArrayList<>();
+        private final List<String> lower = new ArrayList<>();
         private final Map<String, Integer> rank = new java.util.HashMap<>();
+        // First-two-letters index (v3.6): with ~85k Bengali words
+        // a full scan per keystroke is too slow; suggestions only
+        // walk the bucket sharing the typed prefix.
+        private final Map<String, List<Integer>> byPrefix =
+                new java.util.HashMap<>();
         public Dict(String[] curated, List<String> assetWords) {
             if (curated != null) for (String w : curated) add(w);
             if (assetWords != null) for (String w : assetWords) add(w);
@@ -600,6 +606,15 @@ public final class Core {
             if (w.isEmpty() || rank.containsKey(w)) return;
             rank.put(w, words.size());
             words.add(w);
+            String lw = w.toLowerCase();
+            lower.add(lw);
+            String key = lw.substring(0, Math.min(2, lw.length()));
+            List<Integer> bucket = byPrefix.get(key);
+            if (bucket == null) {
+                bucket = new ArrayList<>();
+                byPrefix.put(key, bucket);
+            }
+            bucket.add(words.size() - 1);
         }
         public int size() { return words.size(); }
         public boolean contains(String w) { return rank.containsKey(w); }
@@ -618,12 +633,26 @@ public final class Core {
             // learned word with this prefix, wherever it ranks.
             Map<String, Double> score = new LinkedHashMap<>();
             int collected = 0;
-            for (int i = 0; i < words.size() && collected < 60; i++) {
-                String w = words.get(i);
-                if (w.length() > p.length()
-                        && w.toLowerCase().startsWith(p)) {
-                    score.put(w, -i / 1000.0);
-                    collected++;
+            List<Integer> bucket = p.length() >= 2
+                    ? byPrefix.get(p.substring(0, 2)) : null;
+            if (bucket != null) {
+                for (int i : bucket) {
+                    if (collected >= 60) break;
+                    String w = words.get(i);
+                    if (w.length() > p.length()
+                            && lower.get(i).startsWith(p)) {
+                        score.put(w, -i / 1000.0);
+                        collected++;
+                    }
+                }
+            } else {
+                for (int i = 0; i < words.size() && collected < 60; i++) {
+                    String w = words.get(i);
+                    if (w.length() > p.length()
+                            && lower.get(i).startsWith(p)) {
+                        score.put(w, -i / 1000.0);
+                        collected++;
+                    }
                 }
             }
             if (user != null) {
@@ -924,7 +953,7 @@ public final class Core {
      *  typed. Known words (dictionary or learned) always stay.
      *  Candidates are the word's one-edit neighbours that exist in
      *  the dictionary — a few hundred hash lookups, so a space press
-     *  never waits on scanning the whole 55k-word book. */
+     *  never waits on scanning the whole 85k-word book. */
     public static String autocorrect(String word, Dict dict, UserDict user) {
         if (dict == null || !autocorrectEligible(word)) return null;
         if (dict.contains(word)) return null;
@@ -935,7 +964,11 @@ public final class Core {
         int n = word.length();
         for (int i = 0; i < n; i++) {                       // deletion
             String v = word.substring(0, i) + word.substring(i + 1);
-            offer(neighbours, v, insertDeleteCost(word.charAt(i)));
+            // Doubled letter (writting) is a classic typo: cheap.
+            boolean dup = (i > 0 && word.charAt(i - 1) == word.charAt(i))
+                    || (i + 1 < n && word.charAt(i + 1) == word.charAt(i));
+            offer(neighbours, v, dup ? 0.5
+                    : insertDeleteCost(word.charAt(i)));
         }
         for (int i = 0; i + 1 < n; i++) {                   // transposition
             if (word.charAt(i) == word.charAt(i + 1)) continue;
@@ -973,8 +1006,10 @@ public final class Core {
             int rank = dict.rankOf(cand);
             if (rank == Integer.MAX_VALUE) continue;
             double dist = e.getValue();
-            // Frequent words win ties: a small rank penalty.
-            double score = dist + 0.07 * Math.log10(rank + 20);
+            // Frequent words win ties: rank penalty (v3.6 stronger,
+            // the bigger book holds rare neighbours like keyword
+            // next to keyboard that must not block the fix).
+            double score = dist + 0.20 * Math.log10(rank + 20);
             if (user != null) score -= Math.min(user.count(cand), 5) * 0.05;
             if (score < bestScore) {
                 secondScore = bestScore;

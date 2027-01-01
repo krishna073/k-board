@@ -2092,4 +2092,110 @@ public class RenderTest {
         prefs.edit().putInt("kb_height", 100)
                 .putString("theme", "dark_glass_teal").apply();
     }
+
+    @Test public void micPulseAnimation() throws Exception {
+        // v3.6: while listening, both mic icons pulse in the
+        // theme accent colour; colour follows the theme.
+        for (int ti = 0; ti < 2; ti++) {
+            KeyboardView kv = new KeyboardView(
+                    RuntimeEnvironment.getApplication());
+            kv.setTheme(Core.THEMES[ti]); // gold, then teal
+            assertFalse(kv.isVoiceListening());
+            kv.setVoiceListening(true);
+            assertTrue(kv.isVoiceListening());
+            float ph = kv.voicePulsePhase();
+            assertTrue("phase in range", ph >= 0f && ph < 1f);
+            int w = 412 * 3;
+            kv.measure(View.MeasureSpec.makeMeasureSpec(w,
+                    View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0,
+                            View.MeasureSpec.UNSPECIFIED));
+            int h = kv.getMeasuredHeight();
+            kv.layout(0, 0, w, h);
+            Bitmap bmp = Bitmap.createBitmap(w, h,
+                    Bitmap.Config.ARGB_8888);
+            kv.draw(new Canvas(bmp));
+            // Accent colour present in the strip (mic + rings).
+            int accent = Core.THEMES[ti].accent;
+            boolean found = false;
+            for (int y = 0; y < 44 * 3 && !found; y++)
+                for (int x = 0; x < w; x++)
+                    if (bmp.getPixel(x, y) == accent) { found = true; break; }
+            assertTrue("accent mic theme " + ti, found);
+            try (FileOutputStream fos = new FileOutputStream(new File(
+                    OUT + (ti == 0 ? "kboard-mic-gold.png"
+                            : "kboard-mic-teal.png")))) {
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
+            }
+            kv.setVoiceListening(false);
+            assertFalse(kv.isVoiceListening());
+        }
+        System.out.println("RENDER kboard-mic-gold.png kboard-mic-teal.png");
+    }
+
+    @Test public void keyPressSoundKinds() throws Exception {
+        // v3.6: delete = "tuk" kind, space = spacebar kind,
+        // letters = standard tick; Settings toggle default ON.
+        final java.util.List<Integer> kinds = new ArrayList<>();
+        KeyboardView kv = new KeyboardView(
+                RuntimeEnvironment.getApplication());
+        kv.setMode(KeyboardView.MODE_EN);
+        kv.setListener(new KeyboardView.Listener() {
+            public void onChar(String t) {}
+            public void onDelete() {}
+            public void onSpace() {}
+            public void onEnter() {}
+            public void onGlobe() {}
+            public void onEmoji() {}
+            public void onClipboard() {}
+            public void onMenu() {}
+            public void onGif() {}
+            public void onSettings() {}
+            public void onVoice() {}
+            public void onSuggestion(String w) {}
+            public void onReplace(String o, String n) {}
+            public void onCursorMove(int d) {}
+            public void onPressFeedback() {}
+            public void onKeySound(int kind) { kinds.add(kind); }
+        });
+        kv.setSuggestions(new ArrayList<String>());
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w,
+                View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,
+                        View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        tapKey(kv, 20, 74, 5000);    // q letter
+        tapKey(kv, 392, 194, 5400);  // delete
+        tapKey(kv, 206, 254, 5800);  // spacebar
+        assertEquals(Arrays.asList(0, 1, 2), kinds);
+
+        SharedPreferences prefs = RuntimeEnvironment.getApplication()
+                .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().remove("key_sound").apply();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class)
+                .create().get();
+        ShadowLooper.idleMainLooper();
+        Switch sound = null;
+        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+        stack.push(a.getWindow().getDecorView());
+        while (!stack.isEmpty()) {
+            View v = stack.pop();
+            if (v instanceof Switch
+                    && "Key press sound".equals(
+                            ((Switch) v).getText().toString()))
+                sound = (Switch) v;
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++)
+                    stack.push(g.getChildAt(i));
+            }
+        }
+        assertNotNull("Key press sound switch", sound);
+        assertTrue("sound default ON", sound.isChecked());
+        sound.setChecked(false);
+        assertFalse(prefs.getBoolean("key_sound", true));
+        prefs.edit().remove("key_sound").apply();
+    }
 }

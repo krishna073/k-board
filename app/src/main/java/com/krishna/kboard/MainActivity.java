@@ -278,6 +278,8 @@ public class MainActivity extends Activity {
                 lp(-1, -2, 4));
         root.addView(settingSwitch("Vibration on key press", "haptics", true),
                 lp(-1, -2, 4));
+        root.addView(settingSwitch("Key press sound", "key_sound", true),
+                lp(-1, -2, 4));
         root.addView(settingSwitch("Key borders", "key_borders", true), lp(-1, -2, 4));
         root.addView(text("Touch sensitivity: Low — High", 16, INK, false),
                 lp(-1, -2, 16));

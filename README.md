@@ -1,7 +1,7 @@
 # K Board ⌨️
 
 Krishna's own Bengali keyboard for Android: Gboard-style Bengali layout, Avro
-phonetic, and English. Theme pack, small (~500 KB with dictionaries), no ads,
+phonetic, and English. Theme pack, small (~750 KB with dictionaries), no ads,
 no trackers.
 
 ![K Board Bengali layout](screenshot.png)
@@ -41,7 +41,8 @@ no trackers.
   (default on). When the correction is not clear enough, your word
   stays exactly as typed.
 - **Big dictionary + next-word prediction + learning (v2.5, grown
-  in v2.6):** ~55,000 Bengali word forms and ~28,000 English words
+  in v2.6 and v3.6):** ~84,900 Bengali word forms and ~40,000
+  English words
   in frequency order, so
   common words suggest first. After a finished word the strip
   predicts the next word (Bengali pairs counted from Tatoeba
@@ -51,6 +52,14 @@ no trackers.
   on the phone and never sent anywhere; password fields are never
   learned from. English long-press edit actions: **V = paste latest
   copy, C = copy, X = cut, A = select all**.
+- **Mic pulse + key sounds (v3.6):** while voice typing listens,
+  both mic icons (toolbar and suggestion strip) pulse with
+  expanding rings in the theme accent colour — gold on Midnight
+  Gold, teal on Dark Glass Teal — and stop when the mic stops.
+  Settings → **Key press sound** (default on) plays Android's own
+  keyboard sounds: a soft "tuk" on delete, a light tick on
+  letters, the spacebar sound on space. Silent/vibrate ringer
+  stays silent, and no audio files are bundled.
 - **Onboarding first screen (v2.4):** white, minimal, left-aligned
   design with three steps — Enable keyboard (opens system input
   method settings), Select K Board (opens the keyboard picker), and
@@ -207,7 +216,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 3.3 24` → `~/workspace/your_files/KBoard-3.3.apk`
+- Build: `./build-manual.sh 3.6 27` → `~/workspace/your_files/KBoard-3.6.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

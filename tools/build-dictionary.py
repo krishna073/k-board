@@ -40,13 +40,18 @@ SOURCES = {
                              "per_language/ben/ben_sentences.tsv.bz2",
 }
 
-# v2.6 (Krishna: grow the dictionary): ~55k Bengali word
-# forms, ~28k English. Frequency order is preserved, so
-# common words still rank first for suggestions/autocorrect.
-BN_KEEP = 55000
-EN_KEEP = 28000
+# v3.6 (Krishna: grow it more): Bengali up to ~90k word forms
+# (the clean source list holds ~84.9k), ~40k English. Frequency
+# order is preserved, so common words still rank first for
+# suggestions/autocorrect.
+BN_KEEP = 90000
+EN_KEEP = 40000
 BIGRAM_MIN = 2
-BIGRAM_KEEP = 8000
+BIGRAM_KEEP = 10000
+
+# Common wrong spellings that appear in subtitles: keeping them
+# would stop autocorrect fixing them (মানুস -> মানুষ).
+BN_EXCLUDE = {"মানুস", "ধনবাদ", "ইসকুল"}
 
 
 def fetch(name):
@@ -100,7 +105,7 @@ def build_bn():
             if len(parts) != 2:
                 continue
             w = norm_bn(parts[0].strip())
-            if pure_bn(w) and w not in seen:
+            if pure_bn(w) and w not in seen and w not in BN_EXCLUDE:
                 seen.add(w)
                 words.append(w)
                 if len(words) >= BN_KEEP:

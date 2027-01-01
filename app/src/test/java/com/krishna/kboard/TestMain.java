@@ -423,13 +423,13 @@ public class TestMain {
             List<String> bgLines = java.nio.file.Files.readAllLines(
                     assets.resolve("bigram_bn.txt"),
                     java.nio.charset.StandardCharsets.UTF_8);
-            ok("bn dict >= 50000", bnLines.size() >= 50000);
-            ok("en dict >= 25000", enLines.size() >= 25000);
-            ok("bigrams >= 5000", bgLines.size() >= 5000);
+            ok("bn dict >= 80000", bnLines.size() >= 80000);
+            ok("en dict >= 38000", enLines.size() >= 38000);
+            ok("bigrams >= 8000", bgLines.size() >= 8000);
             Core.Dict bnDict = new Core.Dict(Words.BENGALI, bnLines);
             Core.Dict enDict = new Core.Dict(Words.ENGLISH, enLines);
             Core.Bigrams bigrams = new Core.Bigrams(bgLines);
-            ok("bn dict size", bnDict.size() >= 50000);
+            ok("bn dict size", bnDict.size() >= 80000);
             ok("dict suggest আম", bnDict.suggest("আম", null, 3)
                     .contains("আমি"));
             ok("dict suggest জন", bnDict.suggest("জন", null, 3)
@@ -518,6 +518,18 @@ public class TestMain {
             // Unsure cases stay as typed.
             ok("autocorrect unsure gud",
                     Core.autocorrect("gud", enDict, null) == null);
+            // v3.6 bigger dictionary must stay fast: 200 mixed
+            // suggest+autocorrect rounds well under a second.
+            long t0 = System.nanoTime();
+            for (int i = 0; i < 100; i++) {
+                bnDict.suggest("কেম", null, 3);
+                Core.autocorrect("কেমোন", bnDict, null);
+                enDict.suggest("keyb", null, 3);
+                Core.autocorrect("keybord", enDict, null);
+            }
+            long ms = (System.nanoTime() - t0) / 1000000;
+            System.out.println("dict speed 400 ops ms=" + ms);
+            ok("dict speed fast", ms < 1000);
         } catch (Exception e) {
             ok("v2.5 dictionary tests (" + e + ")", false);
         }

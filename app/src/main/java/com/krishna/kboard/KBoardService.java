@@ -716,6 +716,27 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         } catch (Exception ignored) {}
     }
 
+    /** v3.6 key press sound (Krishna likes Gboard's delete
+     *  "tuk"): Android's own keyboard sound effects, no audio
+     *  files bundled. Silent/vibrate ringer stays silent. */
+    @Override public void onKeySound(int kind) {
+        if (!prefs().getBoolean("key_sound", true)) return;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (am.getRingerMode()
+                    != android.media.AudioManager.RINGER_MODE_NORMAL)
+                return;
+            int fx = kind == 1
+                    ? android.media.AudioManager.FX_KEYPRESS_DELETE
+                    : kind == 2
+                    ? android.media.AudioManager.FX_KEYPRESS_SPACEBAR
+                    : android.media.AudioManager.FX_KEYPRESS_STANDARD;
+            am.playSoundEffect(fx);
+        } catch (Exception ignored) {}
+    }
+
     // ---------- panels ----------
     private void setPanelHeight(int heightDp) {
         if (panel == null) return;
@@ -1762,9 +1783,15 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     /** Any other key/button pressed while listening: mic off,
      *  keeping whatever partial words already typed live. */
     @Override public void onAnyKey() { stopVoiceForKey(); }
+    /** v3.6: mic pulse animation follows the voice session. */
+    private void syncVoiceAnimation() {
+        if (keyboard != null)
+            keyboard.setVoiceListening(voiceSession.isActive());
+    }
     private void stopVoiceForKey() {
         if (!voiceSession.isActive()) return;
         voiceSession.onKeyPress();
+        syncVoiceAnimation();
         voiceHandler.removeCallbacksAndMessages(null);
         if (recognizer != null) {
             try { recognizer.cancel(); } catch (Exception ignored) {}
@@ -1775,6 +1802,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     private void stopVoice() {
         voiceSession.stop();
+        syncVoiceAnimation();
         voiceHandler.removeCallbacksAndMessages(null);
         if (recognizer != null) {
             try { recognizer.cancel(); } catch (Exception ignored) {}
@@ -1807,6 +1835,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         try { recognizer.startListening(i); }
         catch (Exception e) {
             voiceSession.stop();
+            syncVoiceAnimation();
             toast("Could not start voice typing.");
         }
     }
@@ -1886,6 +1915,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 public void onEvent(int t, android.os.Bundle p) {}
             });
             voiceSession.start(System.currentTimeMillis());
+            syncVoiceAnimation();
             // Hard stop when the 7-second window runs out, even
             // if the recognizer is still mid-phrase; partial
             // words already typed live are kept.
@@ -1895,6 +1925,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             startListeningOnce();
         } catch (Exception e) {
             voiceSession.stop();
+            syncVoiceAnimation();
             toast("Could not start voice typing.");
         }
     }

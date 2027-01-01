@@ -34,6 +34,9 @@ public class KeyboardView extends View {
         void onReplace(String oldText, String newText);
         void onCursorMove(int dir);
         void onPressFeedback();
+        /** Key press sound kind (v3.6): 0 standard tick,
+         *  1 delete "tuk", 2 spacebar. */
+        default void onKeySound(int kind) {}
         /** English long-press edit action: Paste/Copy/Cut/Select all. */
         default void onEditAction(String action) {}
         /** Writing Tools (v3.0, English layout only). */
@@ -93,6 +96,35 @@ public class KeyboardView extends View {
     private boolean longFired, spaceSwiped;
     private long lastShiftTap;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    // v3.6 mic animation: while voice typing listens, both mic
+    // icons (toolbar and suggestion strip) pulse with expanding
+    // rings in the theme accent colour. Light: only the strip
+    // area redraws, ~20 times a second, and only while listening.
+    private boolean voiceListening = false;
+    private long voiceAnimStart = 0;
+    private final Runnable voiceTicker = new Runnable() {
+        @Override public void run() {
+            if (!voiceListening) return;
+            postInvalidate(0, 0, getWidth(), (int) stripH());
+            handler.postDelayed(this, 50);
+        }
+    };
+    public void setVoiceListening(boolean on) {
+        if (voiceListening == on) return;
+        voiceListening = on;
+        handler.removeCallbacks(voiceTicker);
+        if (on) {
+            voiceAnimStart = android.os.SystemClock.uptimeMillis();
+            handler.postDelayed(voiceTicker, 50);
+        }
+        postInvalidate(0, 0, getWidth(), (int) stripH());
+    }
+    public boolean isVoiceListening() { return voiceListening; }
+    /** 0..1 pulse phase, for tests and drawing. */
+    float voicePulsePhase() {
+        long el = android.os.SystemClock.uptimeMillis() - voiceAnimStart;
+        return (el % 1200) / 1200f;
+    }
 
     private final Paint bg = new Paint(), keyPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
             textPaint = new Paint(Paint.ANTI_ALIAS_FLAG), subPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
@@ -670,11 +702,27 @@ public class KeyboardView extends View {
                 canvas.drawCircle(cx, cy, 4.2f * u, p);
                 break;
             }
-            default: // mic in grey circle
+            default: // mic in a circle; pulses in the theme accent
+                // colour while voice typing listens (v3.6), so the
+                // animation recolours with the theme (gold, teal…)
+                if (voiceListening) {
+                    float phase = voicePulsePhase();
+                    for (int ring = 0; ring < 2; ring++) {
+                        float f = (phase + ring * 0.5f) % 1f;
+                        int alpha = (int) (170 * (1f - f));
+                        p.setStyle(Paint.Style.STROKE);
+                        p.setStrokeWidth(2.4f * u);
+                        p.setColor((alpha << 24)
+                                | (theme.accent & 0x00FFFFFF));
+                        canvas.drawCircle(cx, cy,
+                                (16 + 7 * f) * u, p);
+                    }
+                }
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(theme.special);
+                p.setColor(voiceListening ? theme.accentSoft
+                        : theme.special);
                 canvas.drawCircle(cx, cy, 16 * u, p);
-                p.setColor(color);
+                p.setColor(voiceListening ? theme.accent : color);
                 canvas.drawRoundRect(new RectF(cx - 3.5f * u, cy - 10 * u, cx + 3.5f * u, cy + 3 * u),
                         3.5f * u, 3.5f * u, p);
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * u);
@@ -976,7 +1024,10 @@ public class KeyboardView extends View {
     private final Runnable deleteRepeat = new Runnable() {
         @Override public void run() {
             if (pressed != null && pressed.action == A_DEL) {
-                if (listener != null) listener.onDelete();
+                if (listener != null) {
+                    listener.onKeySound(1);
+                    listener.onDelete();
+                }
                 handler.postDelayed(this, 55);
             }
         }
@@ -1017,7 +1068,10 @@ public class KeyboardView extends View {
                 downX = x; downY = y; lastSpaceX = x;
                 longFired = false; spaceSwiped = false;
                 if (y < stripH()) {
-                    if (listener != null) listener.onPressFeedback();
+                    if (listener != null) {
+                        listener.onPressFeedback();
+                        listener.onKeySound(0);
+                    }
                     if (toolbarVisible()) {
                         int[] icons = toolbarIcons();
                         int idx = (int) (x / (getWidth() / (float) icons.length));
@@ -1051,7 +1105,11 @@ public class KeyboardView extends View {
                 }
                 pressed = keyAt(x, y);
                 if (pressed != null) {
-                    if (listener != null) listener.onPressFeedback();
+                    if (listener != null) {
+                        listener.onPressFeedback();
+                        listener.onKeySound(pressed.action == A_DEL ? 1
+                                : pressed.action == A_SPACE ? 2 : 0);
+                    }
                     handler.postDelayed(longPressRunnable, Core.longPressDelayMs(sensitivity));
                 }
                 invalidate();
