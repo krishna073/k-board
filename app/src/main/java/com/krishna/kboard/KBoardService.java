@@ -456,7 +456,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (panelContent == null) return;
         panelContent.removeAllViews();
         panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
-        panelHeader("ইমোজি");
+        panelHeader("Emoji");
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(8);
         for (String e : EMOJIS) {
@@ -484,25 +484,26 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         captureCurrentClip();
         panelContent.removeAllViews();
         panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
-        panelHeader("ক্লিপবোর্ড");
+        panelHeader("Clipboard");
         // Direct paste (v2.3): works even when long-press paste in the
         // host field does nothing, and when the copied text never made
         // it into history.
         Button paste = new Button(this);
-        paste.setText("📋 সর্বশেষ কপি পেস্ট করো");
+        paste.setText("📋 Paste latest copy");
         paste.setTextSize(16);
         paste.setMinHeight(dp(52));
         paste.setMinimumHeight(dp(52));
         paste.setOnClickListener(v -> {
             if (pasteLatest()) hidePanel();
-            else toast("পেস্ট করার মতো কিছু পাওয়া যায়নি। আগে লেখা কপি করো।");
+            else toast("Nothing to paste yet. Copy some text first.");
         });
         panelContent.addView(paste);
         List<String> items = clipStore.items();
         if (items.isEmpty()) {
             TextView t = new TextView(this);
-            t.setText("কিছু কপি করা নেই। কোথাও লেখা কপি করে উপরের বাটনে পেস্ট করো, "
-                    + "অথবা কিবোর্ড খুললে এখানে জমা হবে।");
+            t.setText("Nothing copied yet. Copy text anywhere, then paste it "
+                    + "with the button above. Copies also collect here "
+                    + "when the keyboard opens.");
             t.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
             t.setPadding(dp(16), dp(16), dp(16), dp(16));
             panelContent.addView(t);
@@ -520,7 +521,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             // failure is reported instead of silently closing.
             View.OnClickListener pick = v -> {
                 if (pasteText(item)) hidePanel();
-                else toast("এই জায়গায় পেস্ট করা যাচ্ছে না।");
+                else toast("Paste is not allowed here.");
             };
             t.setOnClickListener(pick);
             row.setOnClickListener(pick);
@@ -536,7 +537,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         }
         if (!items.isEmpty()) {
             Button clear = new Button(this);
-            clear.setText("সব মুছে ফেলো");
+            clear.setText("Clear all");
             clear.setOnClickListener(v -> { clipStore.clear(); saveClips(); onClipboard(); });
             panelContent.addView(clear);
         }
@@ -550,8 +551,8 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (panelContent == null) return;
         panelContent.removeAllViews();
         panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
-        panelHeader("মেনু");
-        String[] names = {"বাংলা লেআউট", "অভ্র ফোনেটিক", "English"};
+        panelHeader("Menu");
+        String[] names = {"Bengali layout", "Avro phonetic", "English"};
         for (int i = 0; i < names.length; i++) {
             final int m = i;
             Button b = new Button(this);
@@ -566,7 +567,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             panelContent.addView(b);
         }
         Button theme = new Button(this);
-        theme.setText(darkTheme() ? "সাদা থিম করো" : "কালো-লাল থিম করো");
+        theme.setText(darkTheme() ? "Switch to light theme" : "Switch to dark theme");
         theme.setOnClickListener(v -> {
             boolean d = !darkTheme();
             prefs().edit().putBoolean("dark", d).apply();
@@ -577,7 +578,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         });
         panelContent.addView(theme);
         Button borders = new Button(this);
-        borders.setText(keyBorders() ? "কী বর্ডার: চালু" : "কী বর্ডার: বন্ধ");
+        borders.setText(keyBorders() ? "Key borders: On" : "Key borders: Off");
         borders.setOnClickListener(v -> {
             boolean b = !keyBorders();
             prefs().edit().putBoolean("key_borders", b).apply();
@@ -586,7 +587,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         });
         panelContent.addView(borders);
         Button settings = new Button(this);
-        settings.setText("⚙️ K Board সেটিংস");
+        settings.setText("⚙️ K Board settings");
         settings.setOnClickListener(v -> onSettings());
         panelContent.addView(settings);
         showPanel();
@@ -597,7 +598,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             android.content.Intent i = new android.content.Intent(this, MainActivity.class);
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
-        } catch (Exception e) { toast("সেটিংস খোলা যায়নি।"); }
+        } catch (Exception e) { toast("Could not open settings."); }
     }
 
     private void toast(String msg) {
@@ -608,7 +609,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             // An IME cannot request permissions; the settings activity does.
-            toast("ভয়েস টাইপিংয়ের জন্য মাইক্রোফোনের অনুমতি দাও, তারপর আবার 🎤 চাপো।");
+            toast("Allow microphone access for voice typing, then tap 🎤 again.");
             try {
                 android.content.Intent i = new android.content.Intent(this, MainActivity.class);
                 i.putExtra("request_mic", true);
@@ -618,20 +619,20 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             return;
         }
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
-            toast("এই ফোনে ভয়েস টাইপিংয়ের সার্ভিস পাওয়া যাচ্ছে না।");
+            toast("No voice typing service on this phone.");
             return;
         }
         try {
             if (recognizer != null) recognizer.destroy();
             recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
-                public void onReadyForSpeech(android.os.Bundle p) { toast("বলো… শুনছি 🎤"); }
+                public void onReadyForSpeech(android.os.Bundle p) { toast("Speak… listening 🎤"); }
                 public void onBeginningOfSpeech() {}
                 public void onRmsChanged(float v) {}
                 public void onBufferReceived(byte[] b) {}
                 public void onEndOfSpeech() {}
                 public void onError(int error) {
-                    toast("শোনা যায়নি। আবার 🎤 চেপে বলো।");
+                    toast("Did not catch that. Tap 🎤 and speak again.");
                 }
                 public void onResults(android.os.Bundle results) {
                     java.util.ArrayList<String> list = results.getStringArrayList(
@@ -642,7 +643,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                         if (c != null) c.commitText(list.get(0).trim() + " ", 1);
                         updateSuggestions();
                     } else {
-                        toast("কিছু শোনা যায়নি।");
+                        toast("Nothing heard.");
                     }
                 }
                 public void onPartialResults(android.os.Bundle p) {}
@@ -657,7 +658,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
             recognizer.startListening(i);
         } catch (Exception e) {
-            toast("ভয়েস টাইপিং শুরু করা যায়নি।");
+            toast("Could not start voice typing.");
         }
     }
 
@@ -699,14 +700,14 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             refreshGifQueryView();
         });
         Button go = new Button(this);
-        go.setText("খুঁজো");
+        go.setText("Search");
         go.setOnClickListener(v -> runGifSearch());
         bar.addView(gifQueryView, new LinearLayout.LayoutParams(0, -2, 1f));
         bar.addView(go);
         panelContent.addView(bar);
         gifStatus = new TextView(this);
-        gifStatus.setText("নিচের কিবোর্ডে ইংরেজিতে লিখে খুঁজো চাপো (যেমন cat, happy)। "
-                + "ইন্টারনেট লাগবে।");
+        gifStatus.setText("Type in English below and tap Search "
+                + "(for example cat, happy). Internet needed.");
         gifStatus.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
         gifStatus.setPadding(dp(16), dp(6), dp(16), dp(6));
         panelContent.addView(gifStatus);
@@ -725,7 +726,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private void refreshGifQueryView() {
         if (gifQueryView == null) return;
         if (gifQuery.length() == 0) {
-            gifQueryView.setText("GIF খুঁজো… যেমন cat, happy ▏");
+            gifQueryView.setText("Search GIFs… e.g. cat, happy ▏");
             gifQueryView.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
         } else {
             gifQueryView.setText(gifQuery.toString() + "▏");
@@ -781,8 +782,8 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     private void searchGifs(final String q, final TextView status, final GridLayout grid) {
-        if (q == null || q.trim().isEmpty()) { status.setText("আগে কিছু লিখে খুঁজো।"); return; }
-        status.setText("খুঁজছি…");
+        if (q == null || q.trim().isEmpty()) { status.setText("Type something first, then search."); return; }
+        status.setText("Searching…");
         grid.removeAllViews();
         lastGifSearchUrl = Core.gifSearchUrl(q);
         if (!gifFetchEnabled) return; // tests: URL built, no network
@@ -792,22 +793,22 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 final List<String> urls = Core.parseGifUrls(json);
                 runOnUiThread(() -> {
                     if (urls.isEmpty()) {
-                        status.setText("কোনো GIF পাওয়া যায়নি। অন্য শব্দে খুঁজো।");
+                        status.setText("No GIFs found. Try another word.");
                         return;
                     }
-                    status.setText(urls.size() + "টা GIF পেয়েছি — যেটা চাই চাপো।");
+                    status.setText(urls.size() + " GIFs found — tap the one you want.");
                     for (String url : urls) addGifCell(url, grid, status);
                 });
             } catch (Exception e) {
                 final String msg;
                 if ("rate".equals(e.getMessage()))
-                    msg = "GIF সার্ভিস এখন ব্যস্ত (সীমা শেষ)। একটু পরে আবার চেষ্টা করো।";
+                    msg = "GIF service is busy right now (limit reached). Try again in a bit.";
                 else if (e instanceof java.net.UnknownHostException
                         || e instanceof java.net.ConnectException
                         || e instanceof java.net.SocketTimeoutException)
-                    msg = "ইন্টারনেট পাওয়া যাচ্ছে না। নেট চালু করে আবার চেষ্টা করো।";
+                    msg = "No internet. Turn on data or Wi-Fi and try again.";
                 else
-                    msg = "GIF সার্ভিস থেকে উত্তর আসেনি। আবার চেষ্টা করো।";
+                    msg = "No answer from the GIF service. Try again.";
                 runOnUiThread(() -> status.setText(msg));
             }
         }).start();
@@ -853,7 +854,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     /** Tap GIF: insert into the editor if it accepts image/gif,
      *  otherwise open the Android share sheet with the GIF file. */
     private void sendGif(final String url, final TextView status) {
-        status.setText("GIF পাঠাচ্ছি…");
+        status.setText("Sending GIF…");
         new Thread(() -> {
             try {
                 byte[] bytes = httpBytes(url);
@@ -896,16 +897,16 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                                     ApkProvider.gifUri());
                             share.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
                             android.content.Intent chooser = android.content.Intent
-                                    .createChooser(share, "GIF পাঠাও");
+                                    .createChooser(share, "Send GIF");
                             chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                             startActivity(chooser);
                         } catch (Exception e) {
-                            status.setText("GIF পাঠানো যায়নি।");
+                            status.setText("Could not send the GIF.");
                         }
                     }
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("GIF নামানো যায়নি। আবার চেষ্টা করো।"));
+                runOnUiThread(() -> status.setText("Could not download the GIF. Try again."));
             }
         }).start();
     }

@@ -2,9 +2,9 @@
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.krishna.kboard.MainActivity"
     android:supportsSwitchingToNextInputMethod="true">
-    <subtype android:label="বাংলা" android:imeSubtypeLocale="bn_BD"
+    <subtype android:label="Bengali" android:imeSubtypeLocale="bn_BD"
         android:imeSubtypeMode="keyboard" />
-    <subtype android:label="অভ্র" android:imeSubtypeLocale="bn_BD"
+    <subtype android:label="Avro" android:imeSubtypeLocale="bn_BD"
         android:imeSubtypeMode="keyboard" />
     <subtype android:label="English" android:imeSubtypeLocale="en_US"
         android:imeSubtypeMode="keyboard" />

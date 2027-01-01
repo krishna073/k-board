@@ -29,6 +29,13 @@ no trackers.
 - **Avro phonetic:** ami, kemon, bhalo, bangla type the Bengali words.
 - **English QWERTY**, offline word suggestions, emoji panel, clipboard
   (stays on the phone), Bengali digits.
+- **Onboarding first screen (v2.4):** white, minimal, left-aligned
+  design with three steps — Enable keyboard (opens system input
+  method settings), Select K Board (opens the keyboard picker), and
+  Try it out (a test box). Finished steps get a teal tick, re-checked
+  whenever you return to the app. Settings live below it on the same
+  screen. **All app UI text is English** (settings, panels, menu,
+  toasts, GIF search); only the keyboard letters are Bengali.
 - **Clipboard paste fixed (v2.3):** copies are captured whenever the
   keyboard starts or shows (Android does not deliver clipboard changes
   to a hidden keyboard), tapping a history item pastes it at the
@@ -78,15 +85,16 @@ Permissions: `VIBRATE`, `INTERNET` (update check + GIF search),
 ## Install
 
 1. Download the latest `KBoard-X.Y.apk` from Releases and install it.
-2. Open the K Board app and enable the keyboard in Settings.
-3. Select K Board as the current keyboard.
+2. Open the K Board app and follow the three steps on the first
+   screen: Enable keyboard, Select K Board, then try typing in the
+   test box.
 
 Later updates arrive in-app from the settings screen.
 
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 2.2 13` → `~/workspace/your_files/KBoard-2.2.apk`
+- Build: `./build-manual.sh 2.4 15` → `~/workspace/your_files/KBoard-2.4.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

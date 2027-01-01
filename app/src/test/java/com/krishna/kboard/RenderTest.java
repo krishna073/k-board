@@ -27,7 +27,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build14/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build15/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -304,7 +304,7 @@ public class RenderTest {
                 View.VISIBLE, kv.getVisibility());
         assertEquals(KeyboardView.MODE_EN, kv.getMode());
         assertTrue(kv.isSearchMode());
-        assertTrue(findText(input, "GIF খুঁজো"));
+        assertTrue(findText(input, "Search GIFs"));
 
         // Tap the search box (must not break anything), then type "cat"
         // with real touches on the English keys below the panel.
@@ -335,14 +335,14 @@ public class RenderTest {
         assertEquals("cat", svc.gifQueryText());
 
         // Search button builds the GifSnap search request.
-        android.widget.Button go = findButton(input, "খুঁজো");
+        android.widget.Button go = findButton(input, "Search");
         assertNotNull(go);
         go.performClick();
         ShadowLooper.idleMainLooper();
         assertNotNull(svc.lastGifSearchUrl);
         assertTrue(svc.lastGifSearchUrl.contains("q=cat"));
         assertTrue(svc.lastGifSearchUrl.contains("gifsnap.com/api/v1/gifs/search"));
-        assertTrue(findText(input, "খুঁজছি"));
+        assertTrue(findText(input, "Searching"));
 
         // Enter also searches.
         svc.lastGifSearchUrl = null;
@@ -379,7 +379,7 @@ public class RenderTest {
         svc.onMenu();
         ShadowLooper.idleMainLooper();
         assertEquals(View.VISIBLE, panel.getVisibility());
-        assertTrue(findText(input, "বাংলা লেআউট"));
+        assertTrue(findText(input, "Bengali layout"));
         findButton(input, "←").performClick();
         assertEquals(View.VISIBLE, kv.getVisibility());
         assertEquals(KeyboardView.MODE_BN, kv.getMode());
@@ -531,7 +531,7 @@ public class RenderTest {
                 .getSharedPreferences(KBoardService.PREFS, 0);
         prefs.edit().remove("key_borders").commit();
         MainActivity a = Robolectric.buildActivity(MainActivity.class).create().get();
-        Switch sw = findSwitch(a.getWindow().getDecorView(), "কী বর্ডার");
+        Switch sw = findSwitch(a.getWindow().getDecorView(), "Key borders");
         assertNotNull(sw);
         assertTrue("settings default ON", sw.isChecked());
         sw.setChecked(false);
@@ -771,7 +771,7 @@ public class RenderTest {
         committed.clear();
         svc.onClipboard();
         android.widget.Button paste =
-            findButton(input, "📋 সর্বশেষ কপি পেস্ট করো");
+            findButton(input, "📋 Paste latest copy");
         assertNotNull("paste button", paste);
         paste.performClick();
         ShadowLooper.idleMainLooper();
@@ -805,5 +805,101 @@ public class RenderTest {
             }
         }
         return null;
+    }
+
+    /** v2.4: onboarding design B (white minimal, English UI) with
+     *  Enable / Select / Try steps, tick state, English settings. */
+    @Test public void onboardingDesignBAndEnglishSettings() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper();
+        View decor = a.getWindow().getDecorView();
+        for (String label : new String[]{
+                "K • BOARD", "Bengali • Avro • English keyboard",
+                "Get started in three steps", "Enable keyboard",
+                "Turn on K Board in phone settings", "Select K Board",
+                "K Board will appear when you type", "Try it out",
+                "Your typing never leaves your phone.",
+                "Settings", "Default layout", "Bengali", "Avro phonetic",
+                "Look and feel", "Dark theme", "Vibration on key press",
+                "Key borders", "Touch sensitivity: Low — High",
+                "Update", "Check for updates"}) {
+            assertTrue("missing label: " + label, findText(decor, label));
+        }
+        // Test box present with English hint.
+        android.widget.EditText testBox = findEditText(decor);
+        assertNotNull(testBox);
+        assertEquals("Type here to test...", testBox.getHint().toString());
+
+        // Step 1 button opens system input-method settings.
+        android.widget.Button enable = findButton(decor, "Enable keyboard");
+        assertNotNull(enable);
+        enable.performClick();
+        android.content.Intent started =
+                org.robolectric.Shadows.shadowOf(a).getNextStartedActivity();
+        assertNotNull("enable opens settings", started);
+        assertEquals(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS,
+                started.getAction());
+
+        // Step 2 button reaches the input-method picker call.
+        android.widget.Button select = findButton(decor, "Select K Board");
+        assertNotNull(select);
+        int before = a.pickerRequests;
+        select.performClick();
+        assertEquals(before + 1, a.pickerRequests);
+
+        // Tick logic: ids in system format, other keyboards don't count.
+        String pkg = "com.krishna.kboard";
+        assertTrue(MainActivity.isEnabledIn(
+                Arrays.asList("com.other/.Ime", pkg + "/.KBoardService"), pkg));
+        assertFalse(MainActivity.isEnabledIn(
+                Arrays.asList("com.other/.Ime"), pkg));
+        assertFalse(MainActivity.isEnabledIn(null, pkg));
+        assertTrue(MainActivity.isSelectedId(pkg + "/.KBoardService", pkg));
+        assertFalse(MainActivity.isSelectedId("com.google/.LatinIME", pkg));
+        assertFalse(MainActivity.isSelectedId(null, pkg));
+
+        // Ticks show only for finished steps.
+        a.refreshStepState(true, false);
+        assertEquals(1, countText(decor, "✓"));
+        a.refreshStepState(true, true);
+        assertEquals(2, countText(decor, "✓"));
+        a.refreshStepState(false, false);
+        assertEquals(0, countText(decor, "✓"));
+
+        // Render first screen for visual check against design B.
+        decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 412 * 3, 915 * 3);
+        Bitmap bmp = Bitmap.createBitmap(412 * 3, 915 * 3, Bitmap.Config.ARGB_8888);
+        decor.draw(new Canvas(bmp));
+        try (FileOutputStream fos = new FileOutputStream(
+                new File(OUT + "kboard-onboarding.png"))) {
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
+        }
+        System.out.println("RENDER kboard-onboarding.png");
+    }
+
+    static android.widget.EditText findEditText(View v) {
+        if (v instanceof android.widget.EditText)
+            return (android.widget.EditText) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.widget.EditText r = findEditText(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+    static int countText(View v, String exact) {
+        int n = 0;
+        if (v instanceof TextView
+                && exact.equals(((TextView) v).getText().toString())) n++;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++)
+                n += countText(g.getChildAt(i), exact);
+        }
+        return n;
     }
 }

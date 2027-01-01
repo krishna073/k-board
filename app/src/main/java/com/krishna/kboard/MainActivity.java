@@ -4,9 +4,17 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.inputmethod.InputMethodInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -22,9 +30,25 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
-/** Settings / launcher screen (Bengali). */
+/**
+ * First screen (v2.4, design B chosen by Krishna): white, minimal,
+ * left-aligned onboarding — enable, select, try it out — with the
+ * settings below it. All UI text is English; only the keyboard
+ * letters themselves are Bengali.
+ */
 public class MainActivity extends Activity {
+    static final int TEAL = 0xFF0E7C86;
+    static final int INK = 0xFF111111;
+    static final int GREY = 0xFF777777;
+
+    private TextView tick1;
+    private TextView tick2;
+    int pickerRequests;   // tests: Select button reached the picker call
+
     private SharedPreferences prefs() {
         return getSharedPreferences(KBoardService.PREFS, MODE_PRIVATE);
     }
@@ -35,70 +59,154 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(size);
         t.setTextColor(color);
-        if (bold) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        t.setPadding(0, dp(6), 0, dp(6));
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
+    }
+
+    private LinearLayout.LayoutParams lp(int w, int h, int topMargin) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
+        p.topMargin = dp(topMargin);
+        return p;
+    }
+
+    private GradientDrawable pill(int fill, int strokeColor, int strokeDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dp(999));
+        d.setColor(fill);
+        if (strokeDp > 0) d.setStroke(dp(strokeDp), strokeColor);
+        return d;
+    }
+
+    private Button pillButton(String label, boolean filled) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(17);
+        b.setTextColor(filled ? Color.WHITE : INK);
+        b.setBackground(pill(filled ? INK : Color.WHITE, INK, filled ? 0 : 1));
+        b.setMinHeight(dp(54));
+        b.setMinimumHeight(dp(54));
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    /** One onboarding step: teal number, title + tick, subtitle, action. */
+    private LinearLayout step(String number, String title, String subtitle,
+                              android.view.View action, TextView[] tickOut) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        TextView num = text(number, 24, TEAL, true);
+        num.setLayoutParams(new LinearLayout.LayoutParams(dp(40), -2));
+        row.addView(num);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = text(title, 25, INK, true);
+        titleRow.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView tick = text("", 22, TEAL, true);
+        tick.setGravity(Gravity.END);
+        titleRow.addView(tick);
+        col.addView(titleRow);
+        if (subtitle != null) {
+            TextView sub = text(subtitle, 15, GREY, false);
+            col.addView(sub, lp(-1, -2, 2));
+        }
+        if (action != null) col.addView(action, lp(-1, -2, 14));
+        row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (tickOut != null) tickOut[0] = tick;
+        return row;
     }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        boolean dark = prefs().getBoolean("dark", true);
-        int bg = dark ? 0xFF0A0A0A : 0xFFF2F2F2;
-        int fg = dark ? 0xFFEEEEEE : 0xFF111111;
-        int muted = dark ? 0xFFAAAAAA : 0xFF555555;
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(bg);
+        scroll.setBackgroundColor(Color.WHITE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(24), dp(20), dp(24));
+        root.setPadding(dp(40), dp(64), dp(40), dp(40));
         scroll.addView(root);
 
-        TextView title = text("K ● BOARD", 30, fg, true);
-        root.addView(title);
+        // ----- onboarding (design B) -----
+        root.addView(text("K • BOARD", 42, INK, true));
+        root.addView(text("Bengali • Avro • English keyboard", 16, GREY, false),
+                lp(-1, -2, 8));
+        android.view.View rule = new android.view.View(this);
+        rule.setBackgroundColor(TEAL);
+        root.addView(rule, lp(dp(36), dp(4), 22));
+        root.addView(text("Get started in three steps", 19, INK, false),
+                lp(-1, -2, 26));
 
-        root.addView(text("ডিফল্ট লেআউট", 18, fg, true));
+        Button enable = pillButton("Enable keyboard", true);
+        enable.setOnClickListener(v -> openInputMethodSettings());
+        TextView[] t1 = new TextView[1];
+        root.addView(step("1", "Enable keyboard",
+                "Turn on K Board in phone settings", enable, t1), lp(-1, -2, 44));
+        tick1 = t1[0];
+
+        Button select = pillButton("Select K Board", false);
+        select.setOnClickListener(v -> openInputMethodPicker());
+        TextView[] t2 = new TextView[1];
+        root.addView(step("2", "Select K Board",
+                "K Board will appear when you type", select, t2), lp(-1, -2, 40));
+        tick2 = t2[0];
+
+        EditText test = new EditText(this);
+        test.setHint("Type here to test...");
+        test.setTextSize(16);
+        test.setTextColor(INK);
+        test.setHintTextColor(0xFFAAAAAA);
+        test.setPadding(dp(18), dp(14), dp(18), dp(14));
+        test.setMinHeight(dp(56));
+        GradientDrawable box = new GradientDrawable();
+        box.setShape(GradientDrawable.RECTANGLE);
+        box.setCornerRadius(dp(14));
+        box.setColor(0xFFF7F7F7);
+        box.setStroke(dp(1), 0xFFDDDDDD);
+        test.setBackground(box);
+        root.addView(step("3", "Try it out", null, test, null), lp(-1, -2, 40));
+
+        root.addView(text("🔒  Your typing never leaves your phone.", 14, GREY, false),
+                lp(-1, -2, 36));
+
+        // ----- settings (English, same options/values as before) -----
+        android.view.View divider = new android.view.View(this);
+        divider.setBackgroundColor(0xFFE5E5E5);
+        root.addView(divider, lp(-1, dp(1), 48));
+        root.addView(text("Settings", 24, INK, true), lp(-1, -2, 28));
+
+        root.addView(text("Default layout", 17, INK, true), lp(-1, -2, 20));
         RadioGroup group = new RadioGroup(this);
-        String[] names = {"বাংলা", "অভ্র ফোনেটিক", "English"};
+        String[] names = {"Bengali", "Avro phonetic", "English"};
         for (int i = 0; i < names.length; i++) {
             RadioButton rb = new RadioButton(this);
             rb.setText(names[i]);
-            rb.setTextColor(fg);
+            rb.setTextColor(INK);
+            rb.setTextSize(16);
+            rb.setButtonTintList(ColorStateList.valueOf(TEAL));
             rb.setId(i + 100);
             group.addView(rb);
         }
         group.check(prefs().getInt("layout", 0) + 100);
         group.setOnCheckedChangeListener((g, id) ->
                 prefs().edit().putInt("layout", id - 100).apply());
-        root.addView(group);
+        root.addView(group, lp(-1, -2, 6));
 
-        root.addView(text("সাজ ও অনুভূতি", 18, fg, true));
-        Switch darkSwitch = new Switch(this);
-        darkSwitch.setText("কালো-লাল থিম");
-        darkSwitch.setTextColor(fg);
-        darkSwitch.setChecked(dark);
-        darkSwitch.setOnCheckedChangeListener((b, checked) -> {
-            prefs().edit().putBoolean("dark", checked).apply();
-            recreate();
-        });
-        root.addView(darkSwitch);
-        Switch haptics = new Switch(this);
-        haptics.setText("কী চাপলে হালকা ভাইব্রেশন");
-        haptics.setTextColor(fg);
-        haptics.setChecked(prefs().getBoolean("haptics", true));
-        haptics.setOnCheckedChangeListener((b, checked) ->
-                prefs().edit().putBoolean("haptics", checked).apply());
-        root.addView(haptics);
-        Switch borders = new Switch(this);
-        borders.setText("কী বর্ডার");
-        borders.setTextColor(fg);
-        borders.setChecked(prefs().getBoolean("key_borders", true));
-        borders.setOnCheckedChangeListener((b, checked) ->
-                prefs().edit().putBoolean("key_borders", checked).apply());
-        root.addView(borders);
-        root.addView(text("টাচ সেনসিটিভিটি: কম — বেশি", 16, fg, false));
+        root.addView(text("Look and feel", 17, INK, true), lp(-1, -2, 24));
+        root.addView(settingSwitch("Dark theme", "dark", true), lp(-1, -2, 8));
+        root.addView(settingSwitch("Vibration on key press", "haptics", true),
+                lp(-1, -2, 4));
+        root.addView(settingSwitch("Key borders", "key_borders", true), lp(-1, -2, 4));
+        root.addView(text("Touch sensitivity: Low — High", 16, INK, false),
+                lp(-1, -2, 16));
         SeekBar sensitivity = new SeekBar(this);
         sensitivity.setMax(4);
+        sensitivity.setProgressTintList(ColorStateList.valueOf(TEAL));
+        sensitivity.setThumbTintList(ColorStateList.valueOf(TEAL));
         sensitivity.setProgress(Core.clampSensitivity(
                 prefs().getInt("touch_sensitivity", 4)) - 1);
         sensitivity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -108,24 +216,102 @@ public class MainActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
         });
-        root.addView(sensitivity);
+        root.addView(sensitivity, lp(-1, -2, 6));
 
-        root.addView(text("আপডেট", 18, fg, true));
-        Button update = new Button(this);
-        update.setText("আপডেট দেখো");
+        root.addView(text("Update", 17, INK, true), lp(-1, -2, 24));
+        Button update = pillButton("Check for updates", true);
         update.setOnClickListener(v -> checkUpdate(true));
-        root.addView(update);
-        root.addView(text("সংস্করণ " + Version.NAME
-                + " · ইন্টারনেট শুধু আপডেট, GIF আর ভয়েসের জন্য।",
-                14, muted, false));
+        root.addView(update, lp(-1, -2, 12));
+        root.addView(text("Version " + Version.NAME
+                + " · Internet is only used for updates, GIF search and voice typing.",
+                13, GREY, false), lp(-1, -2, 14));
 
+        // Do not auto-focus the test box: the keyboard should only
+        // appear when the user taps it (step 3), not on app open.
+        root.setFocusableInTouchMode(true);
         setContentView(scroll);
+        root.requestFocus();
         if (getIntent() != null && getIntent().getBooleanExtra("request_mic", false)
                 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                         != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
         }
         checkUpdate(false);
+    }
+
+    private Switch settingSwitch(String label, String key, boolean def) {
+        Switch s = new Switch(this);
+        s.setText(label);
+        s.setTextColor(INK);
+        s.setTextSize(16);
+        s.setChecked(prefs().getBoolean(key, def));
+        s.setOnCheckedChangeListener((b, checked) ->
+                prefs().edit().putBoolean(key, checked).apply());
+        return s;
+    }
+
+    // ---------- onboarding actions / step state ----------
+    void openInputMethodSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+        } catch (Exception e) {
+            toast("Could not open keyboard settings.");
+        }
+    }
+
+    void openInputMethodPicker() {
+        pickerRequests++;
+        try {
+            InputMethodManager imm = (InputMethodManager)
+                    getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showInputMethodPicker();
+        } catch (Exception e) {
+            toast("Could not open the keyboard picker.");
+        }
+    }
+
+    /** IME ids look like "com.krishna.kboard/.KBoardService". */
+    static boolean isOurIme(String id, String pkg) {
+        return id != null && (id.equals(pkg) || id.startsWith(pkg + "/"));
+    }
+    static boolean isEnabledIn(Collection<String> enabledIds, String pkg) {
+        if (enabledIds == null) return false;
+        for (String id : enabledIds) if (isOurIme(id, pkg)) return true;
+        return false;
+    }
+    static boolean isSelectedId(String defaultImeId, String pkg) {
+        return isOurIme(defaultImeId, pkg);
+    }
+
+    void refreshStepState(boolean enabled, boolean selected) {
+        if (tick1 != null) tick1.setText(enabled ? "✓" : "");
+        if (tick2 != null) tick2.setText(selected ? "✓" : "");
+    }
+
+    private void refreshStepStateFromSystem() {
+        boolean enabled = false;
+        try {
+            InputMethodManager imm = (InputMethodManager)
+                    getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                List<String> ids = new ArrayList<>();
+                for (InputMethodInfo info : imm.getEnabledInputMethodList())
+                    ids.add(info.getId());
+                enabled = isEnabledIn(ids, getPackageName());
+            }
+        } catch (Exception ignored) {}
+        String def = null;
+        try {
+            def = Settings.Secure.getString(getContentResolver(),
+                    Settings.Secure.DEFAULT_INPUT_METHOD);
+        } catch (Exception ignored) {}
+        refreshStepState(enabled, isSelectedId(def, getPackageName()));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Coming back from system settings / the picker: re-check ticks.
+        refreshStepStateFromSystem();
     }
 
     // ---------- update (settings app only; IME never networks) ----------
@@ -140,24 +326,24 @@ public class MainActivity extends Activity {
                 if (isFinishing() || isDestroyed()) return;
                 if (result.newer != null) {
                     new AlertDialog.Builder(this)
-                            .setTitle("নতুন আপডেট আছে")
+                            .setTitle("Update available")
                             .setMessage("K Board " + result.newer.version
-                                    + " এসেছে। এখনই নামিয়ে ইনস্টল করবে?")
-                            .setNegativeButton("পরে", null)
-                            .setPositiveButton("আপডেট করো",
+                                    + " is out. Download and install it now?")
+                            .setNegativeButton("Later", null)
+                            .setPositiveButton("Update",
                                     (d, w) -> downloadUpdate(result.newer.apkUrl))
                             .show();
                 } else if (manual) {
                     toast(result.reached
-                            ? "তুমি সর্বশেষ সংস্করণেই আছো (" + Version.NAME + ")।"
-                            : "আপডেট দেখা যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করো।");
+                            ? "You are on the latest version (" + Version.NAME + ")."
+                            : "Could not check for updates. Check your internet and try again.");
                 }
             });
         }).start();
     }
 
     private void downloadUpdate(String apkUrl) {
-        toast("আপডেট নামছে…");
+        toast("Downloading update…");
         new Thread(() -> {
             try {
                 HttpURLConnection conn =
@@ -181,11 +367,11 @@ public class MainActivity extends Activity {
                     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                             | Intent.FLAG_ACTIVITY_NEW_TASK);
                     try { startActivity(i); }
-                    catch (Exception e) { toast("ইনস্টল শুরু করা যায়নি।"); }
+                    catch (Exception e) { toast("Could not start the install."); }
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> toast(
-                        "আপডেট নামানো যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করো।"));
+                        "Could not download the update. Check your internet and try again."));
             }
         }).start();
     }
