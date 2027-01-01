@@ -18,12 +18,12 @@ echo "=== Robolectric ==="
 CP=$(find "$M2" -name '*.jar' | tr '\n' ':')
 CP="$CP$(find "$AAR" -name 'classes.jar' | tr '\n' ':')"
 mkdir -p "$ROOT/.build/test-classes"
-javac -encoding UTF-8 -cp "$AJAR:$ROOT/.build/build3/classes:$CP" \
+javac -encoding UTF-8 -cp "$AJAR:$ROOT/.build/build4/classes:$CP" \
   -d "$ROOT/.build/test-classes" \
   "$ROOT/app/src/test/java/com/krishna/kboard/RenderTest.java"
 java --add-opens java.base/java.io=ALL-UNNAMED \
   --add-opens java.base/java.lang=ALL-UNNAMED \
   --add-opens java.base/java.util=ALL-UNNAMED \
   -Drobolectric.offline=true -Drobolectric.dependency.dir="$DEPS" \
-  -cp "$ROOT/.build/test-classes:$ROOT/.build/build3/classes:$AJAR:$CP" \
+  -cp "$ROOT/.build/test-classes:$ROOT/.build/build4/classes:$AJAR:$CP" \
   org.junit.runner.JUnitCore com.krishna.kboard.RenderTest

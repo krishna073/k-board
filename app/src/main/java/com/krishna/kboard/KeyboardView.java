@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
@@ -72,6 +73,10 @@ public class KeyboardView extends View {
         super(c);
         textPaint.setTextAlign(Paint.Align.CENTER);
         subPaint.setTextAlign(Paint.Align.CENTER);
+        // Demo B: semibold key letters, a bit bigger than Gboard.
+        textPaint.setTypeface(android.os.Build.VERSION.SDK_INT >= 28
+                ? Typeface.create(Typeface.DEFAULT, 600, false)
+                : Typeface.create("sans-serif-medium", Typeface.NORMAL));
         rebuild();
     }
 
@@ -95,10 +100,11 @@ public class KeyboardView extends View {
     public String debugKarBase() { return karState.base(); }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
-    private float stripH() { return dp(46); }
+    private float stripH() { return dp(48); }
     private float rowH() {
-        // Bengali has 6 rows (5 letter + bottom): shorter keys, same total.
-        return dp(mode == MODE_BN && !symbols ? 47 : 56);
+        // Bengali has 6 rows (5 letter + bottom). Gboard-sized keys/letters:
+        // 52dp rows (was 47), total keyboard height grows under 10%.
+        return dp(mode == MODE_BN && !symbols ? 52 : 56);
     }
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
@@ -273,6 +279,16 @@ public class KeyboardView extends View {
         if (getWidth() > 0) layoutKeys(getWidth());
     }
 
+    /** Draw centred text at baseSize, shrinking only if it would clip. */
+    private void drawFitted(Canvas canvas, String text, float cx, float cy,
+                            float maxW, float baseSize) {
+        textPaint.setTextSize(baseSize);
+        float w = textPaint.measureText(text);
+        if (w > maxW && w > 0) textPaint.setTextSize(baseSize * maxW / w);
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        canvas.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2, textPaint);
+    }
+
     // ---------- drawing ----------
     @Override protected void onDraw(Canvas canvas) {
         int bgColor = dark ? 0xFF0A0A0A : 0xFFF2F2F2;
@@ -286,14 +302,15 @@ public class KeyboardView extends View {
         // Suggestion strip
         float stripW = getWidth() - dp(52);
         textPaint.setColor(textColor);
-        textPaint.setTextSize(dp(16));
+        textPaint.setTextSize(dp(20));
         Paint.FontMetrics fm = textPaint.getFontMetrics();
         float baseY = stripH() / 2 - (fm.ascent + fm.descent) / 2;
         for (int i = 0; i < 3; i++) {
             float cx = stripW * (i + 0.5f) / 3f;
             if (i < suggestions.size()) {
                 if (i == 0) textPaint.setColor(0xFFE5252A); else textPaint.setColor(textColor);
-                canvas.drawText(suggestions.get(i), cx, baseY, textPaint);
+                drawFitted(canvas, suggestions.get(i), cx, stripH() / 2,
+                        stripW / 3f - dp(10), dp(20));
             }
             if (i > 0) {
                 subPaint.setColor(subColor);
@@ -301,6 +318,7 @@ public class KeyboardView extends View {
             }
         }
         textPaint.setColor(textColor);
+        textPaint.setTextSize(dp(20));
         canvas.drawText("📋", getWidth() - dp(26), baseY, textPaint);
 
         // Keys
@@ -315,13 +333,15 @@ public class KeyboardView extends View {
                         : special ? specialColor : keyColor);
                 canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
                 textPaint.setColor(k.action == A_ENTER || active ? 0xFFFFFFFF : textColor);
-                textPaint.setTextSize(k.label.length() > 3 ? dp(13) : dp(17));
-                Paint.FontMetrics kfm = textPaint.getFontMetrics();
-                float ky = k.rect.centerY() - (kfm.ascent + kfm.descent) / 2;
-                canvas.drawText(k.label, k.rect.centerX(), ky, textPaint);
+                // Demo B size: ~27sp semibold letters (a bit bigger than
+                // Gboard); wide labels (?১২৩, English) start smaller,
+                // then fit-shrink if needed so nothing clips.
+                drawFitted(canvas, k.label, k.rect.centerX(), k.rect.centerY(),
+                        k.rect.width() - dp(4),
+                        k.label.length() > 3 ? dp(19) : dp(27));
                 if (k.sub != null) {
                     subPaint.setColor(subColor);
-                    subPaint.setTextSize(dp(10));
+                    subPaint.setTextSize(dp(11));
                     canvas.drawText(k.sub, k.rect.right - dp(9), k.rect.top + dp(13), subPaint);
                 }
             }
@@ -329,7 +349,7 @@ public class KeyboardView extends View {
         // Press preview bubble
         if (pressed != null && pressed.action == A_CHAR && popupAlts == null) {
             float bw = Math.max(dp(52), pressed.rect.width());
-            float bh = dp(58);
+            float bh = dp(64);
             float bx = Math.min(Math.max(pressed.rect.centerX() - bw / 2, dp(2)), getWidth() - bw - dp(2));
             float by = Math.max(dp(2), pressed.rect.top - bh - dp(4));
             keyPaint.setColor(dark ? 0xFF2E2E2E : 0xFFFFFFFF);
@@ -337,10 +357,8 @@ public class KeyboardView extends View {
             accentPaint.setColor(0xFFE5252A);
             canvas.drawCircle(bx + bw / 2, by + bh - dp(7), dp(3), accentPaint);
             textPaint.setColor(textColor);
-            textPaint.setTextSize(dp(26));
-            Paint.FontMetrics pfm = textPaint.getFontMetrics();
-            canvas.drawText(pressed.label, bx + bw / 2,
-                    by + bh / 2 - (pfm.ascent + pfm.descent) / 2 - dp(3), textPaint);
+            drawFitted(canvas, pressed.label, bx + bw / 2, by + bh / 2 - dp(3),
+                    bw - dp(6), dp(36));
         }
         // Long-press alternates popup
         if (popupAlts != null && popupRect != null) {
@@ -356,10 +374,8 @@ public class KeyboardView extends View {
                             popupRect.bottom - dp(3)), dp(8), dp(8), accentPaint);
                 }
                 textPaint.setColor(i == popupIndex ? 0xFFFFFFFF : textColor);
-                textPaint.setTextSize(dp(18));
-                Paint.FontMetrics afm = textPaint.getFontMetrics();
-                canvas.drawText(popupAlts[i], cx,
-                        popupRect.centerY() - (afm.ascent + afm.descent) / 2, textPaint);
+                drawFitted(canvas, popupAlts[i], cx, popupRect.centerY(),
+                        cell - dp(6), dp(25));
             }
         }
     }
@@ -394,11 +410,11 @@ public class KeyboardView extends View {
             if (listener != null) listener.onCursorMove(1);
         } else if (pressed.alts.length > 0) {
             popupAlts = pressed.alts;
-            float cell = dp(48);
+            float cell = dp(54);
             float w = cell * popupAlts.length;
             float x = Math.min(Math.max(pressed.rect.centerX() - w / 2, dp(2)), getWidth() - w - dp(2));
-            float y = Math.max(dp(2), pressed.rect.top - dp(58));
-            popupRect = new RectF(x, y, x + w, y + dp(52));
+            float y = Math.max(dp(2), pressed.rect.top - dp(62));
+            popupRect = new RectF(x, y, x + w, y + dp(56));
             // ্য (য-ফলা) is the default on র/য long-press, like Gboard:
             // long-press and release gives ্য without sliding.
             popupIndex = popupAlts.length / 2;
