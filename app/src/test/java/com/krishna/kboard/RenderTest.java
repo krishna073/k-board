@@ -59,6 +59,14 @@ public class RenderTest {
         decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
         decor.layout(0, 0, 412 * 3, 915 * 3);
+        a.settingsScroll().scrollTo(0, a.sizeSectionTitle().getTop());
+        ShadowLooper.idleMainLooper();
+        a.updatePreviewVisibility();
+        assertEquals("preview visible for render", View.VISIBLE,
+                a.previewHolder().getVisibility());
+        decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 412 * 3, 915 * 3);
         Bitmap bmp = Bitmap.createBitmap(412 * 3, 915 * 3, Bitmap.Config.ARGB_8888);
         decor.draw(new Canvas(bmp));
         try (FileOutputStream fos = new FileOutputStream(new File(OUT + "kboard-settings.png"))) {
@@ -285,9 +293,10 @@ public class RenderTest {
                 xDp * d, yDp * d - top, 0));
     }
 
-    /** Regression (v1.5): GIF panel hid the keyboard, so its search box
-     *  could not be typed into. v1.6 keeps an English keyboard under the
-     *  panel and routes key presses into the search box. */
+    /** v3.2: GIF panel takes the whole keyboard area (header +
+     *  search + results grid); tapping the search box raises the
+     *  English keyboard and routes key presses into the query;
+     *  searching drops the keyboard so results get full area. */
     @Test public void gifPanelIsTypeable() throws Exception {
         KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
         svc.gifFetchEnabled = false; // build the search URL, no network
@@ -300,11 +309,22 @@ public class RenderTest {
         ShadowLooper.idleMainLooper();
         assertTrue(svc.gifModeActive());
         assertEquals(View.VISIBLE, panel.getVisibility());
-        assertEquals("keyboard must stay visible under GIF panel",
-                View.VISIBLE, kv.getVisibility());
+        float d0 = kv.getResources().getDisplayMetrics().density;
+        assertEquals("GIF panel takes the whole keyboard area",
+                330, Math.round(panel.getLayoutParams().height / d0));
+        assertEquals("keyboard hidden until search box tapped",
+                View.GONE, kv.getVisibility());
+        assertFalse(svc.gifKeyboardUp());
+        assertTrue(findText(input, "Search GIFs"));
+
+        // Tap the search box: English keyboard rises for typing.
+        assertNotNull(svc.gifQueryView());
+        svc.gifQueryView().performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(svc.gifKeyboardUp());
+        assertEquals(View.VISIBLE, kv.getVisibility());
         assertEquals(KeyboardView.MODE_EN, kv.getMode());
         assertTrue(kv.isSearchMode());
-        assertTrue(findText(input, "Search GIFs"));
 
         // Tap the search box (must not break anything), then type "cat"
         // with real touches on the English keys below the panel.
@@ -343,6 +363,15 @@ public class RenderTest {
         assertTrue(svc.lastGifSearchUrl.contains("q=cat"));
         assertTrue(svc.lastGifSearchUrl.contains("gifsnap.com/api/v1/gifs/search"));
         assertTrue(findText(input, "Searching"));
+        // Results get the full area: keyboard down, panel full height.
+        assertFalse(svc.gifKeyboardUp());
+        assertEquals(View.GONE, kv.getVisibility());
+        assertEquals(330, Math.round(panel.getLayoutParams().height / d0));
+        renderView(input, 412, "kboard-gif-v32.png");
+        // Tapping the search box again raises the keyboard to edit.
+        svc.gifQueryView().performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, kv.getVisibility());
 
         // Enter also searches.
         svc.lastGifSearchUrl = null;
@@ -1813,9 +1842,10 @@ public class RenderTest {
         ShadowLooper.idleMainLooper();
         assertTrue(svc.gifModeActive());
         assertEquals(View.VISIBLE, panel.getVisibility());
-        assertEquals("GIF panel tall enough for a full results row",
-                248, Math.round(panel.getLayoutParams().height / d));
-        renderView(input, 412, "kboard-gif-v31.png");
+        assertEquals("GIF panel takes the whole keyboard area",
+                330, Math.round(panel.getLayoutParams().height / d));
+        assertEquals(View.GONE, kv.getVisibility());
+        renderView(input, 412, "kboard-gif-v32.png");
 
         byte[] gif = new byte[]{'G','I','F','8','9','a',1,0,1,0,0,0,0,';'};
         assertTrue(svc.deliverGifBytes(gif, null));
@@ -1869,6 +1899,35 @@ public class RenderTest {
         KeyboardView preview = a.previewKeyboard();
         assertNotNull("preview keyboard", preview);
         assertNotNull("preview holder", a.previewHolder());
+        // v3.2: preview only while the Keyboard size section is
+        // on screen — hidden at the top, shown at the size
+        // section, hidden again past it.
+        decor.measure(View.MeasureSpec.makeMeasureSpec(412 * 3, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(915 * 3, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 412 * 3, 915 * 3);
+        ShadowLooper.idleMainLooper();
+        a.updatePreviewVisibility();
+        assertEquals("preview hidden at top", View.GONE,
+                a.previewHolder().getVisibility());
+        int sizeTop = a.sizeSectionTitle().getTop();
+        assertTrue("size section laid out", sizeTop > 0);
+        a.settingsScroll().scrollTo(0, sizeTop);
+        ShadowLooper.idleMainLooper();
+        a.updatePreviewVisibility();
+        assertEquals("preview shown at size section", View.VISIBLE,
+                a.previewHolder().getVisibility());
+        a.settingsScroll().scrollTo(0,
+                a.sizeSectionEnd().getTop()
+                        + a.sizeSectionEnd().getHeight() + 30);
+        ShadowLooper.idleMainLooper();
+        a.updatePreviewVisibility();
+        assertEquals("preview hidden past size section", View.GONE,
+                a.previewHolder().getVisibility());
+        a.settingsScroll().scrollTo(0, sizeTop);
+        ShadowLooper.idleMainLooper();
+        a.updatePreviewVisibility();
+        assertEquals("preview back at size section", View.VISIBLE,
+                a.previewHolder().getVisibility());
         assertEquals(KeyboardView.MODE_EN, preview.getMode());
         assertEquals("dark_glass_teal", preview.getTheme().id);
         assertEquals("100,100,100,100,100", preview.debugSizePrefs());

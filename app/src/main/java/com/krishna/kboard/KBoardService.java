@@ -56,11 +56,16 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private String lastCorrectionOriginal;
     private String lastCorrectionFixed;
     private String lastCorrectionSep;
-    // GIF search state (v1.6): the panel sits above a visible English
-    // keyboard and key presses go into the search box, not the host app.
-    // (v1.5 hid the keyboard and put an EditText in the panel — inside an
-    // IME there is no keyboard left to type into it, so tapping did nothing.)
+    // GIF search state. v3.2 (Krishna: the results grid stayed
+    // above the keyboard eating space): the panel takes the whole
+    // keyboard area like Gboard — back arrow + search on top,
+    // results grid below. Tapping the search box raises the
+    // English keyboard (compact panel above it) and key presses
+    // go into the search box, not the host app; searching drops
+    // the keyboard again so results get the full area.
     private boolean gifMode = false;
+    private boolean gifKeyboardUp = false;
+    private int gifFullHeightDp = 330;
     private int modeBeforeGif = KeyboardView.MODE_BN;
     private final StringBuilder gifQuery = new StringBuilder();
     private TextView gifQueryView;
@@ -736,6 +741,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private void exitGifMode() {
         if (!gifMode) return;
         gifMode = false;
+        gifKeyboardUp = false;
         gifQuery.setLength(0);
         gifQueryView = null; gifStatus = null; gifGrid = null;
         if (keyboard != null) {
@@ -746,6 +752,26 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         updateSuggestions();
     }
     boolean gifModeActive() { return gifMode; }
+    boolean gifKeyboardUp() { return gifKeyboardUp; }
+    TextView gifQueryView() { return gifQueryView; }
+
+    /** GIF typing state: compact panel above the English keyboard. */
+    private void gifShowKeyboard() {
+        gifKeyboardUp = true;
+        setPanelHeight(248);
+        if (keyboard != null) {
+            keyboard.setVisibility(View.VISIBLE);
+            keyboard.setSearchMode(true);
+            keyboard.setMode(KeyboardView.MODE_EN);
+            keyboard.requestLayout();
+        }
+    }
+    /** GIF results state: panel takes the whole keyboard area. */
+    private void gifShowResults() {
+        gifKeyboardUp = false;
+        setPanelHeight(gifFullHeightDp);
+        if (keyboard != null) keyboard.setVisibility(View.GONE);
+    }
     String gifQueryText() { return gifQuery.toString(); }
 
     private TextView panelHeader(String title) {
@@ -1839,12 +1865,16 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     // ---------- GIF panel (GifSnap public API, no key) ----------
-    // v1.6: compact panel above a visible English keyboard; key presses
-    // are routed into the search box (see onChar/onDelete/onSpace/onEnter).
+    // v3.2: full keyboard area (header + search + results grid);
+    // tapping the search box raises the English keyboard and key
+    // presses route into the query (onChar/onDelete/onSpace/onEnter).
     @Override public void onGif() {
         if (panelContent == null || keyboard == null) return;
         commitAvro();
-        if (!gifMode) modeBeforeGif = mode;
+        if (!gifMode) {
+            modeBeforeGif = mode;
+            gifFullHeightDp = keyboard.totalHeightDp();
+        }
         gifMode = true;
         gifQuery.setLength(0);
         panelContent.removeAllViews();
@@ -1859,15 +1889,10 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         gifQueryView.setSingleLine(true);
         gifQueryView.setPadding(dp(12), dp(12), dp(12), dp(12));
         gifQueryView.setBackgroundColor(theme().card);
-        // Tapping the search box keeps the English keyboard up and focused
-        // on the query — typing always lands here while the panel is open.
+        // Tapping the search box raises the English keyboard;
+        // typing lands in the query while it is up.
         gifQueryView.setOnClickListener(v -> {
-            if (keyboard != null) {
-                keyboard.setVisibility(View.VISIBLE);
-                keyboard.setSearchMode(true);
-                keyboard.setMode(KeyboardView.MODE_EN);
-                keyboard.requestLayout();
-            }
+            gifShowKeyboard();
             refreshGifQueryView();
         });
         Button go = new Button(this);
@@ -1877,7 +1902,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         bar.addView(go);
         panelContent.addView(bar);
         gifStatus = new TextView(this);
-        gifStatus.setText("Type in English below and tap Search "
+        gifStatus.setText("Tap the search box and type in English "
                 + "(for example cat, happy). Internet needed.");
         gifStatus.setTextColor(theme().sub);
         gifStatus.setPadding(dp(16), dp(6), dp(16), dp(6));
@@ -1886,13 +1911,9 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         gifGrid.setColumnCount(3);
         panelContent.addView(gifGrid);
         refreshGifQueryView();
-        setPanelHeight(248);
         if (panel != null) panel.setVisibility(View.VISIBLE);
         if (panelScroll != null) panelScroll.scrollTo(0, 0);
-        keyboard.setVisibility(View.VISIBLE);
-        keyboard.setSearchMode(true);
-        keyboard.setMode(KeyboardView.MODE_EN);
-        keyboard.requestLayout();
+        gifShowResults();
     }
 
     private void refreshGifQueryView() {
@@ -1908,6 +1929,8 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     private void runGifSearch() {
         if (gifStatus == null || gifGrid == null) return;
+        // Searching drops the keyboard: results get the full area.
+        gifShowResults();
         searchGifs(gifQuery.toString(), gifStatus, gifGrid);
     }
 

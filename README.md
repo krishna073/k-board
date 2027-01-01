@@ -123,14 +123,19 @@ no trackers.
   keyboard height, key spacing, letter size, spacebar width and
   key corner roundness, each a percent slider (100 = default)
   with a Reset size button. Changes apply live and are saved.
-- **Live preview (v3.1):** a preview keyboard pinned below the
-  settings list, always on screen while you drag the size
-  sliders; theme and default-layout changes recolour/relayout
-  it at once. It is a picture only and does not type.
-- **GIF panel (v3.1):** taller results area (248dp) so a full
-  row of GIFs shows, and the panel closes itself once the GIF
-  is sent — back to the layout you were typing on. Emoji
-  Kitchen Send closes its panel the same way.
+- **Live preview (v3.1, refined v3.2):** a preview keyboard
+  pinned below the settings list while the Keyboard size
+  section is on screen, so dragging the size sliders changes
+  it live; it goes away in every other settings section.
+  Theme and default-layout changes recolour/relayout it at
+  once. It is a picture only and does not type.
+- **GIF panel (v3.1, refined v3.2):** takes the whole
+  keyboard area — back arrow, search box and results grid.
+  Tap the search box and the English keyboard rises for
+  typing; searching drops it again so results get the full
+  area. The panel closes itself once the GIF is sent — back
+  to the layout you were typing on. Emoji Kitchen Send
+  closes its panel the same way.
 - **Clipboard retention (v3.0):** Settings → Clipboard → Keep
   copied items for 1–24 hours (default 24). Recent clips older
   than that delete themselves; pinned clips are never deleted.

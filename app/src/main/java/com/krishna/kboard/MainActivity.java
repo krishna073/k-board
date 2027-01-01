@@ -49,8 +49,16 @@ public class MainActivity extends Activity {
     private TextView tick2;
     // Live keyboard preview (v3.1), pinned under the settings
     // scroll so size/theme changes are visible while dragging.
+    // v3.2: only while the Keyboard size section is on screen —
+    // Krishna does not want it up all the time.
     private KeyboardView previewKeyboard;
     private LinearLayout previewHolder;
+    private android.view.View previewRule;
+    private ScrollView settingsScroll;
+    private LinearLayout settingsRoot;
+    private LinearLayout outerLayout;
+    private android.view.View sizeSectionTitle;
+    private android.view.View sizeSectionEnd;
     int pickerRequests;   // tests: Select button reached the picker call
 
     private SharedPreferences prefs() {
@@ -129,16 +137,20 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
 
         ScrollView scroll = new ScrollView(this);
+        settingsScroll = scroll;
         scroll.setBackgroundColor(Color.WHITE);
         LinearLayout root = new LinearLayout(this);
+        settingsRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(40), dp(64), dp(40), dp(40));
         scroll.addView(root);
 
         // Live preview (v3.1): Krishna asked to watch the keyboard
         // change while he drags the Keyboard size sliders, so the
-        // preview is pinned below the scrolling settings and always
-        // on screen. It is a picture only — touches do nothing.
+        // preview is pinned below the scrolling settings. v3.2: it
+        // only rises while the Keyboard size section is on screen
+        // and goes away everywhere else. Picture only — touches
+        // do nothing.
         previewHolder = new LinearLayout(this);
         previewHolder.setOrientation(LinearLayout.VERTICAL);
         previewHolder.setBackgroundColor(Color.WHITE);
@@ -151,6 +163,7 @@ public class MainActivity extends Activity {
         previewKeyboard.setOnTouchListener((v, e) -> true);
         previewHolder.addView(previewKeyboard,
                 new LinearLayout.LayoutParams(-1, -2));
+        previewHolder.setVisibility(android.view.View.GONE);
 
         // ----- onboarding (design B) -----
         root.addView(text("K • BOARD", 42, INK, true));
@@ -280,7 +293,8 @@ public class MainActivity extends Activity {
         // Keyboard size (v3.0): Krishna tunes the board himself.
         // Percent sliders, 100 = Gboard-proportioned default; the
         // keyboard picks them up next time it opens.
-        root.addView(text("Keyboard size", 17, INK, true), lp(-1, -2, 24));
+        sizeSectionTitle = text("Keyboard size", 17, INK, true);
+        root.addView(sizeSectionTitle, lp(-1, -2, 24));
         final java.util.List<SeekBar> sizeBars = new ArrayList<>();
         final int[][] sizeRanges = new int[5][];
         String[][] sizeDefs = {
@@ -307,9 +321,10 @@ public class MainActivity extends Activity {
             toast("Keyboard size reset.");
         });
         root.addView(resetSize, lp(-1, -2, 14));
-        root.addView(text("The live preview at the bottom changes "
+        sizeSectionEnd = text("The live preview changes "
                 + "as you drag. Reset size brings back the default.",
-                13, GREY, false), lp(-1, -2, 4));
+                13, GREY, false);
+        root.addView(sizeSectionEnd, lp(-1, -2, 4));
 
         root.addView(text("Clipboard", 17, INK, true), lp(-1, -2, 24));
         final TextView keepLabel = text("", 16, INK, false);
@@ -369,15 +384,22 @@ public class MainActivity extends Activity {
         // appear when the user taps it (step 3), not on app open.
         root.setFocusableInTouchMode(true);
         LinearLayout outer = new LinearLayout(this);
+        outerLayout = outer;
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setBackgroundColor(Color.WHITE);
         outer.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        android.view.View previewRule = new android.view.View(this);
+        previewRule = new android.view.View(this);
         previewRule.setBackgroundColor(0xFFE5E5E5);
+        previewRule.setVisibility(android.view.View.GONE);
         outer.addView(previewRule, new LinearLayout.LayoutParams(-1, dp(1)));
         outer.addView(previewHolder,
                 new LinearLayout.LayoutParams(-1, -2));
+        scroll.setOnScrollChangeListener(
+                (v, x, y, oldX, oldY) -> updatePreviewVisibility());
+        root.addOnLayoutChangeListener((v, l, t, r, b,
+                ol, ot, orr, ob) -> updatePreviewVisibility());
         refreshPreview();
+        scroll.post(this::updatePreviewVisibility);
         setContentView(outer);
         root.requestFocus();
         if (getIntent() != null && getIntent().getBooleanExtra("request_mic", false)
@@ -412,6 +434,61 @@ public class MainActivity extends Activity {
     }
     KeyboardView previewKeyboard() { return previewKeyboard; }
     LinearLayout previewHolder() { return previewHolder; }
+    ScrollView settingsScroll() { return settingsScroll; }
+    android.view.View sizeSectionTitle() { return sizeSectionTitle; }
+    android.view.View sizeSectionEnd() { return sizeSectionEnd; }
+
+    /** Top of a settings view in root (scroll content) coordinates. */
+    private int topInRoot(android.view.View v) {
+        int top = 0;
+        android.view.View cur = v;
+        while (cur != null && cur != settingsRoot) {
+            top += cur.getTop();
+            android.view.ViewParent parent = cur.getParent();
+            cur = parent instanceof android.view.View
+                    ? (android.view.View) parent : null;
+        }
+        return top;
+    }
+
+    /** v3.2: the live preview rises only while the Keyboard size
+     *  section is in the visible window and goes away elsewhere.
+     *  The window is the area above where the preview sits
+     *  (outer height minus preview height), computed the same
+     *  whether the preview is shown or hidden, so toggling it
+     *  cannot flip the decision back and forth. */
+    void updatePreviewVisibility() {
+        if (previewHolder == null || settingsScroll == null
+                || sizeSectionTitle == null || sizeSectionEnd == null)
+            return;
+        int secTop = topInRoot(sizeSectionTitle);
+        int secBottom = topInRoot(sizeSectionEnd)
+                + sizeSectionEnd.getHeight();
+        if (secBottom <= secTop) return;
+        int winTop = settingsScroll.getScrollY();
+        int outerH = outerLayout != null && outerLayout.getHeight() > 0
+                ? outerLayout.getHeight() : settingsScroll.getHeight();
+        if (outerH <= 0) return;
+        int previewH = previewHolder.getHeight() > 0
+                ? previewHolder.getHeight()
+                : dp(previewKeyboard.totalHeightDp() + 28);
+        int winH = outerH - previewH;
+        if (winH < outerH / 3) winH = outerH / 2;
+        // The Keyboard size title itself must be in the window
+        // (with room for the first sliders under it). The whole
+        // section is shorter than the window, so every slider is
+        // reachable with the title on screen; once the title
+        // scrolls away — Clipboard, Privacy and beyond — the
+        // preview goes away too.
+        boolean show = secTop >= winTop - dp(24)
+                && secTop + dp(120) < winTop + winH;
+        int vis = show ? android.view.View.VISIBLE
+                : android.view.View.GONE;
+        if (previewHolder.getVisibility() != vis)
+            previewHolder.setVisibility(vis);
+        if (previewRule != null && previewRule.getVisibility() != vis)
+            previewRule.setVisibility(vis);
+    }
 
     /** Privacy (v2.7): wipe learned words/pairs and clipboard
      *  history. Pinned clips are kept, as the note under the
