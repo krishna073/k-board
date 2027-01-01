@@ -245,6 +245,63 @@ public class TestMain {
 
         // Toolbar / voice / GIF (v1.5)
         ok("toolbar buttons 7", Core.TOOLBAR.length == 7);
+        ok("greeting night 4", Core.greetingForHour(4).equals("Good night"));
+        ok("greeting morning 5", Core.greetingForHour(5).equals("Good morning"));
+        ok("greeting morning 11", Core.greetingForHour(11).equals("Good morning"));
+        ok("greeting afternoon 12", Core.greetingForHour(12).equals("Good afternoon"));
+        ok("greeting afternoon 16", Core.greetingForHour(16).equals("Good afternoon"));
+        ok("greeting evening 17", Core.greetingForHour(17).equals("Good evening"));
+        ok("greeting evening 20", Core.greetingForHour(20).equals("Good evening"));
+        ok("greeting night 21", Core.greetingForHour(21).equals("Good night"));
+        ok("greeting night 0", Core.greetingForHour(0).equals("Good night"));
+        // Voice session: mic waits ~3s after speech, then stops.
+        Core.VoiceSession vs = new Core.VoiceSession();
+        vs.start(1000);
+        ok("voice result restarts",
+                vs.onResult(true, 2000) == Core.VoiceSession.RESTART);
+        ok("voice silence 2.9s restarts",
+                vs.onError(7, 4900) == Core.VoiceSession.RESTART);
+        ok("voice silence 3s stops",
+                vs.onError(6, 5000) == Core.VoiceSession.STOP);
+        ok("voice inactive after stop", !vs.isActive());
+        vs.start(10000);
+        ok("voice network error stops",
+                vs.onError(2, 10500) == Core.VoiceSession.STOP);
+        vs.start(20000);
+        vs.stop();
+        ok("voice manual stop",
+                vs.onResult(true, 20100) == Core.VoiceSession.STOP);
+        // Clipboard retention: recent expires, pinned never does.
+        Core.ClipboardStore ret = new Core.ClipboardStore();
+        long hour = 3600000L;
+        ret.add("old", 0);
+        ret.add("new", 10 * hour);
+        ret.pin("keepme");
+        ok("prune 24h keeps 10h old",
+                ret.pruneExpired(10 * hour, 24) == 0
+                        && ret.items().size() == 2);
+        ok("prune 5h removes old only",
+                ret.pruneExpired(10 * hour, 5) == 1
+                        && ret.items().equals(java.util.Arrays.asList("new"))
+                        && ret.pinnedItems().contains("keepme"));
+        Core.ClipboardStore ret2 =
+                new Core.ClipboardStore(ret.serialize(), 10 * hour);
+        ok("retention times survive save",
+                ret2.pruneExpired(16 * hour, 5) == 1
+                        && ret2.items().isEmpty()
+                        && ret2.pinnedItems().contains("keepme"));
+        // Writing Tools transforms (offline).
+        eq("wt spaces", "hello world. How are you?",
+                Core.removeExtraSpaces("hello   world .  How are you ?"));
+        eq("wt capitalize", "Hello world. How are you?",
+                Core.capitalizeSentences("hello world. how are you?"));
+        eq("wt title", "Hello World From Khagrachari",
+                Core.titleCase("hello WORLD from khagrachari"));
+        Core.Dict wtDict = new Core.Dict(
+                new String[]{"hello", "friend", "the", "world"},
+                java.util.Collections.emptyList());
+        eq("wt fix", "Hello friend. The world",
+                Core.fixMistakes("helllo freind . teh world", wtDict, null));
         ok("sensitivity clamp low", Core.clampSensitivity(0) == 1);
         ok("sensitivity clamp high", Core.clampSensitivity(9) == 5);
         ok("sensitivity delay decreases", Core.longPressDelayMs(5) < Core.longPressDelayMs(1));
@@ -360,9 +417,9 @@ public class TestMain {
                     bigrams, null, 3);
             ok("predict আমি has next", afterAmi.size() == 3
                     && !afterAmi.contains("আমি"));
-            ok("predict start frequent",
+            ok("predict empty field none",
                     Core.predictNext(null, bnDict, bigrams, null, 3)
-                            .size() == 3);
+                            .isEmpty());
             // Learning: new word joins, weight grows, pairs learned,
             // learned next word beats the static table.
             Core.UserDict user = new Core.UserDict();

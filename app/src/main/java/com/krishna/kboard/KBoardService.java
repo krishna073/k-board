@@ -29,7 +29,14 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     static final String PREFS = "kboard";
     private KeyboardView keyboard;
     private LinearLayout container;
-    private ScrollView panel;
+    // v2.9: the panel header (back button + title) is FIXED above
+    // the scrolling content. Before, the header lived inside the
+    // ScrollView, so scrolling the emoji grid carried the back
+    // button off-screen and there was no visible way back or to
+    // delete a wrong emoji (Krishna's screenshot, 1 Jan 2027).
+    private LinearLayout panel;
+    private LinearLayout panelHeaderHolder;
+    private ScrollView panelScroll;
     private LinearLayout panelContent;
     private TextView panelTitle;
     private int mode = KeyboardView.MODE_BN;
@@ -131,6 +138,9 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     void applyTheme() {
         Core.Theme t = theme();
         if (container != null) container.setBackgroundColor(t.bg);
+        if (panel != null) panel.setBackgroundColor(t.bg);
+        if (panelHeaderHolder != null)
+            panelHeaderHolder.setBackgroundColor(t.bg);
         if (keyboard != null) keyboard.setTheme(t);
     }
     private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
@@ -153,11 +163,28 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private int touchSensitivity() {
         return Core.clampSensitivity(prefs().getInt("touch_sensitivity", 4));
     }
+    /** v3.0 Keyboard size sliders (percent, 100 = default). */
+    private void applySizePrefs() {
+        if (keyboard == null) return;
+        keyboard.setSizePrefs(
+                prefs().getInt("kb_height", 100),
+                prefs().getInt("kb_spacing", 100),
+                prefs().getInt("kb_letter", 100),
+                prefs().getInt("kb_space", 100),
+                prefs().getInt("kb_corner", 100));
+    }
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener
+            sizeListener = (sp, key) -> {
+        if (key != null && key.startsWith("kb_")) applySizePrefs();
+    };
 
     @Override public void onCreate() {
         super.onCreate();
+        prefs().registerOnSharedPreferenceChangeListener(sizeListener);
         mode = prefs().getInt("layout", KeyboardView.MODE_BN);
         clipStore = new Core.ClipboardStore(prefs().getString("clips", ""));
+        pruneClips();
         dictBn = new Core.Dict(Words.BENGALI, assetLines("dict_bn.txt"));
         dictEn = new Core.Dict(Words.ENGLISH, assetLines("dict_en.txt"));
         bigramsBn = new Core.Bigrams(assetLines("bigram_bn.txt"));
@@ -180,6 +207,15 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             }
         } catch (Exception ignored) {}
         return null;
+    }
+    /** Clipboard retention (v3.0): recent clips older than the
+     *  chosen hours (1-24, default 24) are deleted; pinned stay. */
+    private void pruneClips() {
+        if (clipStore == null) return;
+        int hours = Math.max(1, Math.min(24,
+                prefs().getInt("clip_keep_hours", 24)));
+        if (clipStore.pruneExpired(System.currentTimeMillis(), hours) > 0)
+            saveClips();
     }
     private void saveClips() {
         prefs().edit().putString("clips", clipStore.serialize()).apply();
@@ -254,10 +290,19 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         container.setOrientation(LinearLayout.VERTICAL);
         container.setBackgroundColor(theme().bg);
 
-        panel = new ScrollView(this);
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(theme().bg);
+        panelHeaderHolder = new LinearLayout(this);
+        panelHeaderHolder.setOrientation(LinearLayout.VERTICAL);
+        panelScroll = new ScrollView(this);
         panelContent = new LinearLayout(this);
         panelContent.setOrientation(LinearLayout.VERTICAL);
-        panel.addView(panelContent);
+        panelScroll.addView(panelContent);
+        panel.addView(panelHeaderHolder,
+                new LinearLayout.LayoutParams(-1, -2));
+        panel.addView(panelScroll,
+                new LinearLayout.LayoutParams(-1, 0, 1f));
         panel.setVisibility(View.GONE);
 
         keyboard = new KeyboardView(this);
@@ -265,6 +310,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         keyboard.setTheme(theme());
         keyboard.setKeyBorders(keyBorders());
         keyboard.setSensitivity(touchSensitivity());
+        applySizePrefs();
         keyboard.setMode(mode);
 
         container.addView(panel, new LinearLayout.LayoutParams(-1, dp(330)));
@@ -294,6 +340,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             applyTheme();
             keyboard.setKeyBorders(keyBorders());
             keyboard.setSensitivity(touchSensitivity());
+            applySizePrefs();
             keyboard.setMode(mode);
             updateSuggestions();
         }
@@ -301,6 +348,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onFinishInput() {
+        if (voiceSession.isActive()) stopVoice();
         commitAvro();
         super.onFinishInput();
     }
@@ -665,6 +713,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         panel.setLayoutParams(lp);
     }
     private void hidePanel() {
+        stopRepeatDelete();
         clipEditMode = false;
         clipMenuItem = null;
         exitGifMode();
@@ -676,10 +725,11 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private void showPanel() {
         exitGifMode();
         // Panel matches the current layout's keyboard height
-        // (Bengali 330dp, English/Avro 354dp) so it does not jump.
+        // (per layout and the Keyboard size height slider).
         setPanelHeight(keyboard != null
                 ? keyboard.totalHeightDp() : 330);
         if (panel != null) panel.setVisibility(View.VISIBLE);
+        if (panelScroll != null) panelScroll.scrollTo(0, 0);
         if (keyboard != null) keyboard.setVisibility(View.GONE);
     }
     /** Leave GIF search: restore the layout the user was on. */
@@ -699,26 +749,35 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     String gifQueryText() { return gifQuery.toString(); }
 
     private TextView panelHeader(String title) {
-        return panelHeader(title, null);
+        return panelHeader(title, null, false);
     }
     private TextView panelHeader(String title, Runnable editAction) {
+        return panelHeader(title, editAction, false);
+    }
+    /** Fixed header above the scrolling panel content (v2.9): the
+     *  back arrow never scrolls away. The emoji panel also gets a
+     *  backspace button so a wrong emoji can be deleted in place. */
+    private TextView panelHeader(String title, Runnable editAction,
+                                 boolean showBackspace) {
         Core.Theme t = theme();
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(4), dp(6), dp(4), dp(6));
+        bar.setPadding(dp(8), dp(8), dp(8), dp(4));
+        bar.setBackgroundColor(t.bg);
         Button back = new Button(this);
-        back.setText("\u2039");
-        back.setTextSize(24);
+        back.setText("\u2190");
+        back.setTextSize(22);
         back.setTextColor(t.text);
         back.setAllCaps(false);
-        back.setBackground(rounded(t.bg, t.accent, 999));
-        back.setMinWidth(dp(44));
-        back.setMinimumWidth(dp(44));
-        back.setMinHeight(dp(44));
-        back.setMinimumHeight(dp(44));
-        back.setPadding(0, 0, 0, dp(4));
+        back.setBackground(rounded(t.card, t.cardStroke, 999));
+        back.setMinWidth(dp(48));
+        back.setMinimumWidth(dp(48));
+        back.setMinHeight(dp(48));
+        back.setMinimumHeight(dp(48));
+        back.setPadding(0, 0, 0, dp(2));
         back.setStateListAnimator(null);
+        back.setContentDescription("Back to keyboard");
         back.setOnClickListener(v -> hidePanel());
         panelTitle = new TextView(this);
         panelTitle.setText(title);
@@ -727,8 +786,10 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                 "sans-serif-light", android.graphics.Typeface.NORMAL));
         panelTitle.setTextColor(t.text);
         panelTitle.setPadding(dp(14), 0, 0, 0);
-        bar.addView(back);
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         bar.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (showBackspace) bar.addView(panelBackspaceButton(t),
+                new LinearLayout.LayoutParams(dp(56), dp(48)));
         if (editAction != null) {
             Button edit = new Button(this);
             edit.setText("\u270E");
@@ -744,17 +805,110 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             edit.setStateListAnimator(null);
             edit.setContentDescription("Edit clips");
             edit.setOnClickListener(v -> editAction.run());
-            bar.addView(edit);
+            bar.addView(edit, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
-        panelContent.addView(bar);
+        if (panel != null) panel.setBackgroundColor(t.bg);
+        if (panelHeaderHolder != null) {
+            panelHeaderHolder.removeAllViews();
+            panelHeaderHolder.setBackgroundColor(t.bg);
+            panelHeaderHolder.addView(bar);
+        } else {
+            panelContent.addView(bar);
+        }
         return panelTitle;
+    }
+
+    private final android.os.Handler repeatHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable repeatDelete;
+
+    /** Backspace for the emoji panel (v2.9): tap deletes the last
+     *  character/emoji, holding keeps deleting. */
+    private Button panelBackspaceButton(Core.Theme t) {
+        Button del = new Button(this);
+        del.setText("\u232B");
+        del.setTextSize(22);
+        del.setTextColor(t.text);
+        del.setAllCaps(false);
+        del.setBackground(rounded(t.card, t.cardStroke, 999));
+        del.setMinWidth(dp(56));
+        del.setMinimumWidth(dp(56));
+        del.setMinHeight(dp(48));
+        del.setMinimumHeight(dp(48));
+        del.setPadding(0, 0, 0, dp(2));
+        del.setStateListAnimator(null);
+        del.setContentDescription("Delete");
+        del.setOnClickListener(v -> deleteGrapheme());
+        del.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    deleteGrapheme();
+                    stopRepeatDelete();
+                    repeatDelete = new Runnable() {
+                        @Override public void run() {
+                            deleteGrapheme();
+                            repeatHandler.postDelayed(this, 60);
+                        }
+                    };
+                    repeatHandler.postDelayed(repeatDelete, 380);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    stopRepeatDelete();
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        return del;
+    }
+    private void stopRepeatDelete() {
+        if (repeatDelete != null) {
+            repeatHandler.removeCallbacks(repeatDelete);
+            repeatDelete = null;
+        }
+    }
+
+    /** Delete one whole character before the cursor — an emoji is
+     *  several UTF-16 units (surrogate pair, variation selector,
+     *  ZWJ sequence, flag), so deleting a single unit would leave
+     *  half an emoji behind. Uses grapheme-cluster boundaries. */
+    void deleteGrapheme() {
+        InputConnection c = ic();
+        if (c == null) return;
+        clearCorrection();
+        CharSequence sel = c.getSelectedText(0);
+        if (sel != null && sel.length() > 0) {
+            c.commitText("", 1);
+            return;
+        }
+        CharSequence before = c.getTextBeforeCursor(64, 0);
+        if (before == null || before.length() == 0) {
+            // Host gave no text: a real DEL key event lets the host
+            // delete one character its own way.
+            c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_DEL));
+            c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,
+                    KeyEvent.KEYCODE_DEL));
+            return;
+        }
+        String text = before.toString();
+        java.text.BreakIterator it =
+                java.text.BreakIterator.getCharacterInstance();
+        it.setText(text);
+        int end = it.last();
+        int start = it.previous();
+        int len = start == java.text.BreakIterator.DONE
+                ? text.length() : end - start;
+        if (len <= 0) len = 1;
+        c.deleteSurroundingText(len, 0);
     }
 
     @Override public void onEmoji() {
         if (panelContent == null) return;
         panelContent.removeAllViews();
         panelContent.setBackgroundColor(theme().bg);
-        panelHeader("Emoji");
+        panelHeader("Emoji", null, true);
         // Emoji Kitchen entry (v2.8): mix two emojis into a sticker.
         LinearLayout kitchenRow = new LinearLayout(this);
         kitchenRow.setGravity(Gravity.CENTER);
@@ -1215,6 +1369,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     @Override public void onClipboard() {
+        pruneClips();
         if (panelContent == null) return;
         captureCurrentClip();
         refreshClipboard();
@@ -1342,6 +1497,141 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         showPanel();
     }
 
+    // ---------- Writing Tools (v3.0, offline, English only) ----------
+    private String writingOriginal;
+    private int writingBeforeLen, writingAfterLen;
+    private boolean writingSelection;
+
+    @Override public void onWritingTools() {
+        if (panelContent == null || mode != KeyboardView.MODE_EN) return;
+        InputConnection c = ic();
+        String selected = null, before = "", after = "";
+        if (c != null) {
+            CharSequence sel = c.getSelectedText(0);
+            if (sel != null && sel.length() > 0) selected = sel.toString();
+            CharSequence b = c.getTextBeforeCursor(2000, 0);
+            CharSequence a = c.getTextAfterCursor(2000, 0);
+            before = b == null ? "" : b.toString();
+            after = a == null ? "" : a.toString();
+        }
+        writingSelection = selected != null;
+        writingOriginal = writingSelection ? selected : before + after;
+        writingBeforeLen = before.length();
+        writingAfterLen = after.length();
+        showWritingTools();
+    }
+
+    private void showWritingTools() {
+        Core.Theme t = theme();
+        panelContent.removeAllViews();
+        panelContent.setBackgroundColor(t.bg);
+        panelContent.setPadding(dp(16), dp(4), dp(16), dp(12));
+        panelHeader("Writing Tools");
+        if (writingOriginal == null || writingOriginal.trim().isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Type something to get started");
+            empty.setTextColor(t.sub);
+            empty.setTextSize(16);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(16), dp(36), dp(16), dp(16));
+            panelContent.addView(empty);
+            showPanel();
+            return;
+        }
+        String[] names = {"Fix mistakes", "Capitalize sentences",
+                "Title Case", "UPPER CASE", "lower case",
+                "Remove extra spaces"};
+        for (int i = 0; i < names.length; i++) {
+            final int tool = i;
+            Button b = new Button(this);
+            b.setText(names[i]);
+            b.setTextSize(16);
+            stylePanelButton(b, false);
+            b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            b.setMinHeight(dp(52));
+            b.setOnClickListener(v -> showWritingPreview(tool, names[tool]));
+            LinearLayout.LayoutParams lp =
+                    new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(8);
+            panelContent.addView(b, lp);
+        }
+        showPanel();
+    }
+
+    private String applyWritingTool(int tool, String s) {
+        switch (tool) {
+            case 0: return Core.fixMistakes(s, dictEn, userEn);
+            case 1: return Core.capitalizeSentences(s);
+            case 2: return Core.titleCase(s);
+            case 3: return s.toUpperCase(java.util.Locale.ENGLISH);
+            case 4: return s.toLowerCase(java.util.Locale.ENGLISH);
+            default: return Core.removeExtraSpaces(s);
+        }
+    }
+
+    private void showWritingPreview(int tool, String name) {
+        Core.Theme t = theme();
+        final String result = applyWritingTool(tool, writingOriginal);
+        panelContent.removeAllViews();
+        panelContent.setBackgroundColor(t.bg);
+        panelContent.setPadding(dp(16), dp(4), dp(16), dp(12));
+        panelHeader("Writing Tools");
+        TextView beforeLabel = new TextView(this);
+        beforeLabel.setText("Before");
+        beforeLabel.setTextColor(t.sub);
+        beforeLabel.setTextSize(13);
+        panelContent.addView(beforeLabel);
+        TextView before = new TextView(this);
+        before.setText(writingOriginal);
+        before.setTextColor(t.text);
+        before.setTextSize(16);
+        before.setPadding(dp(12), dp(10), dp(12), dp(10));
+        before.setBackground(rounded(t.card, t.cardStroke, 14));
+        panelContent.addView(before);
+        TextView afterLabel = new TextView(this);
+        afterLabel.setText(name);
+        afterLabel.setTextColor(t.sub);
+        afterLabel.setTextSize(13);
+        afterLabel.setPadding(0, dp(14), 0, 0);
+        panelContent.addView(afterLabel);
+        TextView after = new TextView(this);
+        after.setText(result);
+        after.setTextColor(t.text);
+        after.setTextSize(16);
+        after.setPadding(dp(12), dp(10), dp(12), dp(10));
+        after.setBackground(rounded(t.card, t.accent, 14));
+        panelContent.addView(after);
+        Button apply = new Button(this);
+        apply.setText("Apply");
+        apply.setTextSize(16);
+        stylePanelButton(apply, true);
+        apply.setMinHeight(dp(52));
+        apply.setOnClickListener(v -> {
+            InputConnection c = ic();
+            if (c != null) {
+                if (!writingSelection)
+                    c.deleteSurroundingText(writingBeforeLen, writingAfterLen);
+                c.commitText(result, 1);
+            }
+            hidePanel();
+            updateSuggestions();
+        });
+        LinearLayout.LayoutParams alp =
+                new LinearLayout.LayoutParams(-1, -2);
+        alp.topMargin = dp(16);
+        panelContent.addView(apply, alp);
+        Button back = new Button(this);
+        back.setText("Back to tools");
+        back.setTextSize(15);
+        stylePanelButton(back, false);
+        back.setOnClickListener(v -> showWritingTools());
+        LinearLayout.LayoutParams blp =
+                new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = dp(8);
+        panelContent.addView(back, blp);
+        showPanel();
+    }
+
     // ---------- toolbar: menu / settings / voice / GIF (v1.5) ----------
     private android.speech.SpeechRecognizer recognizer;
 
@@ -1422,11 +1712,62 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
     }
 
+    // Continuous-ish voice (v3.0): mic stays active ~3 seconds
+    // after speech stops, waiting for more (Krishna's setting).
+    private final Core.VoiceSession voiceSession = new Core.VoiceSession();
+    private final android.os.Handler voiceHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private void stopVoice() {
+        voiceSession.stop();
+        voiceHandler.removeCallbacksAndMessages(null);
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) {}
+        }
+        InputConnection c = ic();
+        if (c != null) c.finishComposingText();
+    }
+
+    private void startListeningOnce() {
+        if (recognizer == null || !voiceSession.isActive()) return;
+        android.content.Intent i = new android.content.Intent(
+                android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,
+                Core.voiceLanguage(mode));
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        // Wait ~3s of silence before the recognizer gives up.
+        i.putExtra(android.speech.RecognizerIntent
+                .EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+        i.putExtra(android.speech.RecognizerIntent
+                .EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+        i.putExtra(android.speech.RecognizerIntent
+                .EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 5000L);
+        try { recognizer.startListening(i); }
+        catch (Exception e) {
+            voiceSession.stop();
+            toast("Could not start voice typing.");
+        }
+    }
+
+    private void voiceRoundDone(int decision) {
+        if (decision == Core.VoiceSession.RESTART) {
+            voiceHandler.postDelayed(this::startListeningOnce, 350);
+        } else {
+            stopVoice();
+        }
+    }
+
     @Override public void onVoice() {
+        if (voiceSession.isActive()) { // tap again = stop
+            stopVoice();
+            toast("Voice typing stopped.");
+            return;
+        }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            // An IME cannot request permissions; the settings activity does.
-            toast("Allow microphone access for voice typing, then tap 🎤 again.");
+            toast("Allow microphone access for voice typing, then tap \uD83C\uDFA4 again.");
             try {
                 android.content.Intent i = new android.content.Intent(this, MainActivity.class);
                 i.putExtra("request_mic", true);
@@ -1443,44 +1784,56 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             if (recognizer != null) recognizer.destroy();
             recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
-                public void onReadyForSpeech(android.os.Bundle p) { toast("Speak… listening 🎤"); }
+                public void onReadyForSpeech(android.os.Bundle p) {}
                 public void onBeginningOfSpeech() {}
                 public void onRmsChanged(float v) {}
                 public void onBufferReceived(byte[] b) {}
                 public void onEndOfSpeech() {}
                 public void onError(int error) {
-                    toast("Did not catch that. Tap 🎤 and speak again.");
+                    int d = voiceSession.onError(error,
+                            System.currentTimeMillis());
+                    if (d == Core.VoiceSession.STOP && error != 6 && error != 7)
+                        toast("Voice typing stopped. Tap \uD83C\uDFA4 to try again.");
+                    voiceRoundDone(d);
                 }
                 public void onResults(android.os.Bundle results) {
                     java.util.ArrayList<String> list = results.getStringArrayList(
                             android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (list != null && !list.isEmpty() && !list.get(0).trim().isEmpty()) {
+                    boolean has = list != null && !list.isEmpty()
+                            && !list.get(0).trim().isEmpty();
+                    if (has) {
                         commitAvro();
                         InputConnection c = ic();
                         if (c != null) c.commitText(list.get(0).trim() + " ", 1);
                         updateSuggestions();
-                    } else {
-                        toast("Nothing heard.");
+                    }
+                    voiceRoundDone(voiceSession.onResult(has,
+                            System.currentTimeMillis()));
+                }
+                public void onPartialResults(android.os.Bundle p) {
+                    java.util.ArrayList<String> list = p.getStringArrayList(
+                            android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (list != null && !list.isEmpty()) {
+                        InputConnection c = ic();
+                        if (c != null) c.setComposingText(list.get(0), 1);
                     }
                 }
-                public void onPartialResults(android.os.Bundle p) {}
                 public void onEvent(int t, android.os.Bundle p) {}
             });
-            android.content.Intent i = new android.content.Intent(
-                    android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,
-                    Core.voiceLanguage(mode));
-            i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-            recognizer.startListening(i);
+            voiceSession.start(System.currentTimeMillis());
+            toast("Speak\u2026 listening \uD83C\uDFA4");
+            startListeningOnce();
         } catch (Exception e) {
+            voiceSession.stop();
             toast("Could not start voice typing.");
         }
     }
 
     @Override public void onDestroy() {
+        voiceSession.stop();
+        voiceHandler.removeCallbacksAndMessages(null);
         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+        prefs().unregisterOnSharedPreferenceChangeListener(sizeListener);
         super.onDestroy();
     }
 
@@ -1533,7 +1886,8 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         panelContent.addView(gifGrid);
         refreshGifQueryView();
         setPanelHeight(170);
-        if (panel != null) { panel.setVisibility(View.VISIBLE); panel.scrollTo(0, 0); }
+        if (panel != null) panel.setVisibility(View.VISIBLE);
+        if (panelScroll != null) panelScroll.scrollTo(0, 0);
         keyboard.setVisibility(View.VISIBLE);
         keyboard.setSearchMode(true);
         keyboard.setMode(KeyboardView.MODE_EN);

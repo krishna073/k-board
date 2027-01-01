@@ -316,9 +316,9 @@ public class RenderTest {
         input.layout(0, 0, w, input.getMeasuredHeight());
         float kbTopDp = kv.getTop() / d;
         long t = 3000;
-        tapKey(kv, 164, kbTopDp + 191, t);        // c (row ⇧ z x c)
-        tapKey(kv, 44, kbTopDp + 115, t + 200);   // a (row a s d…)
-        tapKey(kv, 185, kbTopDp + 38, t + 400);   // t (row q w e r t)
+        tapKey(kv, 164, kbTopDp + 150, t);        // c (row ⇧ z x c)
+        tapKey(kv, 44, kbTopDp + 90, t + 200);    // a (row a s d…)
+        tapKey(kv, 185, kbTopDp + 30, t + 400);   // t (row q w e r t)
         assertEquals("cat", svc.gifQueryText());
         assertTrue("search box shows typed query", findText(input, "cat▏"));
         renderView(input, 412, "kboard-gif.png");
@@ -351,7 +351,7 @@ public class RenderTest {
         assertTrue(svc.lastGifSearchUrl.contains("q=cat"));
 
         // Back returns to the Bengali keyboard, panel gone.
-        android.widget.Button back = findButton(input, "\u2039");
+        android.widget.Button back = findButton(input, "\u2190");
         assertNotNull(back);
         back.performClick();
         ShadowLooper.idleMainLooper();
@@ -370,17 +370,17 @@ public class RenderTest {
         assertFalse(svc.gifModeActive());
         assertEquals(View.VISIBLE, panel.getVisibility());
         assertEquals(View.GONE, kv.getVisibility());
-        findButton(input, "\u2039").performClick();
+        findButton(input, "\u2190").performClick();
         assertEquals(View.VISIBLE, kv.getVisibility());
         svc.onClipboard();
         ShadowLooper.idleMainLooper();
         assertEquals(View.VISIBLE, panel.getVisibility());
-        findButton(input, "\u2039").performClick();
+        findButton(input, "\u2190").performClick();
         svc.onMenu();
         ShadowLooper.idleMainLooper();
         assertEquals(View.VISIBLE, panel.getVisibility());
         assertTrue(findText(input, "Bengali layout"));
-        findButton(input, "\u2039").performClick();
+        findButton(input, "\u2190").performClick();
         assertEquals(View.VISIBLE, kv.getVisibility());
         assertEquals(KeyboardView.MODE_BN, kv.getMode());
     }
@@ -424,8 +424,8 @@ public class RenderTest {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
         long t = 4000;
-        // Tap =\< (row 3 first key, y = 44 + 2*76.5 + 38) -> number pad.
-        tapKey(kv, 30, 235, t);
+        // Tap =\< (row 3 first key, y = 44 + 2*60 + 30) -> number pad.
+        tapKey(kv, 30, 194, t);
         assertEquals(2, kv.debugSymPage());
         assertEquals(Arrays.asList(
                 "1 2 3 %",
@@ -435,23 +435,23 @@ public class RenderTest {
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
-        // English number pad keeps the 354dp English height.
-        assertEquals(354, Math.round(kv.getMeasuredHeight() / d));
+        // English number pad keeps the 288dp English height.
+        assertEquals(288, Math.round(kv.getMeasuredHeight() / d));
         renderView(kv, 412, "kboard-symbols2.png");
         // Tap !?# (bottom row) -> back to symbols page 1.
-        tapKey(kv, 148, 312, t + 200);
+        tapKey(kv, 148, 254, t + 200);
         assertEquals(1, kv.debugSymPage());
         // Tap 12/34 (bottom) -> number pad again.
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
-        tapKey(kv, 118, 312, t + 400);
+        tapKey(kv, 118, 254, t + 400);
         assertEquals(2, kv.debugSymPage());
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
         // Tap ABC (bottom row) -> back to letters.
-        tapKey(kv, 44, 312, t + 600);
+        tapKey(kv, 44, 254, t + 600);
         assertEquals(0, kv.debugSymPage());
 
         // Bengali symbols mirror the structure with Bengali digits + ৳.
@@ -1410,7 +1410,7 @@ public class RenderTest {
     /** v2.8: English/Avro layout tidied like Gboard — number hints
      *  on the top row (long-press gives the digit), inset second
      *  row, wide shift/backspace, lowercase by default, no extra
-     *  globe key, accent enter, taller 354dp board (Bengali stays
+     *  globe key, accent enter, square-key 288dp board (Bengali stays
      *  330dp) and panels matching the layout height. */
     @Test public void englishLayoutGboardStyle() throws Exception {
         KeyboardView kv = new KeyboardView(
@@ -1441,7 +1441,7 @@ public class RenderTest {
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
-        assertEquals("English height 354dp", 354,
+        assertEquals("English height 288dp", 288,
                 Math.round(kv.getMeasuredHeight() / d));
         assertEquals(Arrays.asList(
                 "q w e r t y u i o p",
@@ -1464,7 +1464,7 @@ public class RenderTest {
         assertEquals(Arrays.asList("1"), typed);
 
         // Shift tap: uppercase labels, typing gives capital.
-        tapKey(kv, 36, 235, t + 1000);
+        tapKey(kv, 36, 194, t + 1000);
         assertEquals("Q W E R T Y U I O P",
                 kv.debugRowLabels().get(0));
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
@@ -1478,7 +1478,7 @@ public class RenderTest {
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
-        assertEquals("Avro height 354dp", 354,
+        assertEquals("Avro height 288dp", 288,
                 Math.round(kv.getMeasuredHeight() / d));
         assertEquals("?123 , ☺\uFE0E অভ্র । ←",
                 kv.debugRowLabels().get(3));
@@ -1502,7 +1502,7 @@ public class RenderTest {
         svc.onEmoji();
         ShadowLooper.idleMainLooper();
         View panel = ((ViewGroup) input).getChildAt(0);
-        assertEquals("panel height matches English board", 354,
+        assertEquals("panel height matches English board", 288,
                 Math.round(panel.getLayoutParams().height / d));
         prefs.edit().putInt("layout", KeyboardView.MODE_BN).apply();
         KBoardService svc2 = Robolectric.buildService(KBoardService.class).create().get();
@@ -1512,5 +1512,277 @@ public class RenderTest {
         View panel2 = ((ViewGroup) input2).getChildAt(0);
         assertEquals("panel height matches Bengali board", 330,
                 Math.round(panel2.getLayoutParams().height / d));
+    }
+
+    /** v3.0: square English keys (measured Gboard 93x124px =
+     *  0.75 width:height; ours was 89x167 = 0.53) and the
+     *  Keyboard size sliders (height/spacing/letter/space/corner
+     *  percents, saved in prefs, applied live). */
+    @Test public void squareKeysAndSizeSliders() throws Exception {
+        KeyboardView kv = new KeyboardView(
+                RuntimeEnvironment.getApplication());
+        kv.setTheme(Core.THEMES[1]);
+        kv.setMode(KeyboardView.MODE_EN);
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        float[] ks = kv.debugKeySizeDp(0);
+        float ratio = ks[0] / ks[1];
+        assertTrue("English key near-square ratio " + ratio
+                + " (" + ks[0] + "x" + ks[1] + "dp)",
+                ratio > 0.70f && ratio < 0.80f);
+        assertEquals("default size prefs", "100,100,100,100,100",
+                kv.debugSizePrefs());
+        kv.setSuggestions(new ArrayList<String>());
+        renderView(kv, 412, "kboard-english-square.png");
+
+        // Height slider: 120% makes the board taller.
+        kv.setSizePrefs(120, 100, 100, 100, 100);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        assertEquals("height 120% total dp", 336,
+                Math.round(kv.getMeasuredHeight() / d));
+        assertEquals("totalHeightDp 120%", 336, kv.totalHeightDp());
+
+        // Spacing slider: 200% shrinks the drawn key inside its cell.
+        kv.setSizePrefs(100, 200, 100, 100, 100);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        float[] wide = kv.debugKeySizeDp(0);
+        assertTrue("spacing 200% narrower key", wide[0] < ks[0] - 2);
+
+        // Spacebar slider: 160% widens only the space key.
+        kv.setSizePrefs(100, 100, 100, 160, 100);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        float[] spaceWide = kv.debugKeySizeDp(3);
+        kv.setSizePrefs(100, 100, 100, 100, 100);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        assertEquals("reset size prefs", "100,100,100,100,100",
+                kv.debugSizePrefs());
+        assertEquals("back to 288dp", 288,
+                Math.round(kv.getMeasuredHeight() / d));
+
+        // Prefs reach the keyboard through the service.
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().putInt("layout", KeyboardView.MODE_EN)
+                .putInt("kb_height", 110).putInt("kb_letter", 120)
+                .apply();
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        KeyboardView skv = (KeyboardView) ((ViewGroup) input).getChildAt(1);
+        assertEquals("110,100,120,100,100", skv.debugSizePrefs());
+        prefs.edit().remove("kb_height").remove("kb_letter").apply();
+    }
+
+    /** v3.0 Writing Tools: English only (sparkle hidden in
+     *  Bengali/Avro), empty state, preview + Apply replaces text. */
+    @Test public void writingToolsPanel() throws Exception {
+        KeyboardView kv = new KeyboardView(
+                RuntimeEnvironment.getApplication());
+        kv.setMode(KeyboardView.MODE_BN);
+        assertEquals("Bengali toolbar no sparkle", 6,
+                kv.debugToolbarIconCount());
+        kv.setMode(KeyboardView.MODE_AVRO);
+        assertEquals("Avro toolbar no sparkle", 6,
+                kv.debugToolbarIconCount());
+        kv.setMode(KeyboardView.MODE_EN);
+        assertEquals("English toolbar with sparkle", 7,
+                kv.debugToolbarIconCount());
+
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().putInt("layout", KeyboardView.MODE_EN).apply();
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        final StringBuilder field = new StringBuilder("helllo   freind .");
+        final int[] cursor = {field.length()};
+        svc.testConnection = (android.view.inputmethod.InputConnection)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class[]{android.view.inputmethod.InputConnection.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getTextBeforeCursor":
+                            return field.substring(0, cursor[0]);
+                        case "getTextAfterCursor":
+                            return field.substring(cursor[0]);
+                        case "getSelectedText": return null;
+                        case "deleteSurroundingText": {
+                            int b = (Integer) args[0], a = (Integer) args[1];
+                            field.delete(cursor[0] - b, cursor[0] + a);
+                            cursor[0] -= b;
+                            return true;
+                        }
+                        case "commitText":
+                            field.insert(cursor[0], String.valueOf(args[0]));
+                            cursor[0] += String.valueOf(args[0]).length();
+                            return true;
+                        default:
+                            Class<?> r = method.getReturnType();
+                            if (r == boolean.class) return false;
+                            if (r == int.class) return 0;
+                            return null;
+                    }
+                });
+        svc.onWritingTools();
+        ShadowLooper.idleMainLooper();
+        assertTrue(findText(input, "Writing Tools"));
+        android.widget.Button fix = findButton(input, "Fix mistakes");
+        assertNotNull(fix);
+        fix.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue("preview shows fixed",
+                findText(input, "Hello friend."));
+        renderView(input, 412, "kboard-writing-tools.png");
+        android.widget.Button apply = findButton(input, "Apply");
+        assertNotNull(apply);
+        apply.performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals("Hello friend.", field.toString());
+
+        // Empty field: friendly empty state, no tools.
+        field.setLength(0); cursor[0] = 0;
+        svc.onWritingTools();
+        ShadowLooper.idleMainLooper();
+        assertTrue(findText(input, "Type something to get started"));
+        assertNull(findButton(input, "Fix mistakes"));
+    }
+
+    /** v2.9 regression: Krishna's screenshot showed the emoji panel
+     *  with no visible back/cross button — the header lived inside
+     *  the ScrollView and scrolled away — and no way to delete a
+     *  wrong emoji. The header (back arrow + title) is now fixed
+     *  above the scrolling content on every panel, and the emoji
+     *  panel has a backspace button that deletes a whole emoji. */
+    @Test public void panelBackAndEmojiDeleteAlwaysVisible() throws Exception {
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        svc.gifFetchEnabled = false;
+        View input = svc.onCreateInputView();
+        ViewGroup container = (ViewGroup) input;
+        View panel = container.getChildAt(0);
+        KeyboardView kv = (KeyboardView) container.getChildAt(1);
+
+        final StringBuilder text = new StringBuilder();
+        svc.testConnection = (android.view.inputmethod.InputConnection)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class[]{android.view.inputmethod.InputConnection.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "commitText":
+                            text.append(String.valueOf(args[0]));
+                            return true;
+                        case "deleteSurroundingText": {
+                            int n = Math.min((Integer) args[0], text.length());
+                            text.delete(text.length() - n, text.length());
+                            return true;
+                        }
+                        case "getTextBeforeCursor": {
+                            int n = Math.min((Integer) args[0], text.length());
+                            return text.substring(text.length() - n);
+                        }
+                        case "getSelectedText": return null;
+                        case "beginBatchEdit": case "endBatchEdit":
+                            return true;
+                        default:
+                            Class<?> r = method.getReturnType();
+                            if (r == boolean.class) return false;
+                            if (r == int.class) return 0;
+                            return null;
+                    }
+                });
+
+        // Emoji panel: back arrow, title and backspace all present,
+        // and the header is NOT inside the scrolling area.
+        svc.onEmoji();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        assertEquals(View.GONE, kv.getVisibility());
+        android.widget.Button back = findButton(input, "\u2190");
+        assertNotNull("back arrow on emoji panel", back);
+        assertTrue("Emoji title", findText(input, "Emoji"));
+        android.widget.Button del = findButton(input, "\u232B");
+        assertNotNull("backspace on emoji panel", del);
+        for (View v = back; v != null; v = (View) v.getParent())
+            assertFalse("header must not scroll away",
+                    v instanceof android.widget.ScrollView);
+        renderView(input, 412, "kboard-emoji-v29.png");
+
+        // Tap an emoji, delete it in place: the whole emoji goes,
+        // not half of a surrogate pair.
+        TextView laugh = findTextView(input, "\uD83D\uDE02");
+        assertNotNull(laugh);
+        laugh.performClick();
+        assertEquals("\uD83D\uDE02", text.toString());
+        del.performClick();
+        assertEquals("whole emoji deleted", "", text.toString());
+        // Heart + variation selector is one grapheme too.
+        TextView heart = findTextView(input, "\u2764\uFE0F");
+        assertNotNull(heart);
+        heart.performClick();
+        assertEquals(2, text.length());
+        del.performClick();
+        assertEquals("", text.toString());
+
+        // Scroll the grid down: back arrow is still there and works.
+        android.widget.ScrollView scroll = null;
+        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+        stack.push(input);
+        while (!stack.isEmpty()) {
+            View v = stack.pop();
+            if (v instanceof android.widget.ScrollView)
+                scroll = (android.widget.ScrollView) v;
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++)
+                    stack.push(g.getChildAt(i));
+            }
+        }
+        assertNotNull(scroll);
+        scroll.scrollTo(0, 600);
+        assertEquals(View.VISIBLE, back.getVisibility());
+        back.performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, panel.getVisibility());
+        assertEquals(View.VISIBLE, kv.getVisibility());
+
+        // Every other panel has the same fixed back arrow.
+        svc.onEmojiKitchen();
+        ShadowLooper.idleMainLooper();
+        assertNotNull("kitchen back", findButton(input, "\u2190"));
+        findButton(input, "\u2190").performClick();
+        assertEquals(View.VISIBLE, kv.getVisibility());
+
+        svc.onClipboard();
+        ShadowLooper.idleMainLooper();
+        assertNotNull("clipboard back", findButton(input, "\u2190"));
+        findButton(input, "\u2190").performClick();
+        assertEquals(View.VISIBLE, kv.getVisibility());
+
+        svc.onMenu();
+        ShadowLooper.idleMainLooper();
+        assertNotNull("menu back", findButton(input, "\u2190"));
+        findButton(input, "\u2190").performClick();
+        assertEquals(View.VISIBLE, kv.getVisibility());
+
+        svc.onGif();
+        ShadowLooper.idleMainLooper();
+        assertNotNull("gif back", findButton(input, "\u2190"));
+        renderView(input, 412, "kboard-gif-v29.png");
+        findButton(input, "\u2190").performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, panel.getVisibility());
+        assertEquals(View.VISIBLE, kv.getVisibility());
     }
 }

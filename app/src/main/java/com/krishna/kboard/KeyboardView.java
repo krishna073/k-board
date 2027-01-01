@@ -36,6 +36,8 @@ public class KeyboardView extends View {
         void onPressFeedback();
         /** English long-press edit action: Paste/Copy/Cut/Select all. */
         default void onEditAction(String action) {}
+        /** Writing Tools (v3.0, English layout only). */
+        default void onWritingTools() {}
     }
 
     static final int A_CHAR = 0, A_SHIFT = 1, A_DEL = 2, A_SPACE = 3, A_ENTER = 4,
@@ -67,6 +69,11 @@ public class KeyboardView extends View {
     // like Gboard). Default ON so Krishna sees it after updating.
     private boolean keyBorders = true;
     private int sensitivity = 4; // 1..5, default middle-high
+    // Keyboard size sliders (v3.0, Settings -> Keyboard size), all
+    // in percent, 100 = the Gboard-proportioned default. Krishna
+    // can tune height/spacing/letters/spacebar/corners himself.
+    private int sizeHeight = 100, sizeSpacing = 100, sizeLetter = 100,
+            sizeSpace = 100, sizeCorner = 100;
     private List<List<Key>> rows = new ArrayList<>();
     private List<Key> numpadLeftKeys = new ArrayList<>();
     private List<String> suggestions = new ArrayList<>();
@@ -119,6 +126,32 @@ public class KeyboardView extends View {
     public boolean isKeyBorders() { return keyBorders; }
     public void setSensitivity(int level) { sensitivity = Core.clampSensitivity(level); }
     public int getSensitivity() { return sensitivity; }
+    /** v3.0 size sliders, percent values (clamped to safe ranges). */
+    public void setSizePrefs(int height, int spacing, int letter,
+                             int space, int corner) {
+        sizeHeight = clamp(height, 70, 130);
+        sizeSpacing = clamp(spacing, 0, 200);
+        sizeLetter = clamp(letter, 70, 140);
+        sizeSpace = clamp(space, 60, 160);
+        sizeCorner = clamp(corner, 0, 200);
+        if (getWidth() > 0) layoutKeys(getWidth());
+        requestLayout(); invalidate();
+    }
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+    /** For tests: "height,spacing,letter,space,corner" percents. */
+    public String debugSizePrefs() {
+        return sizeHeight + "," + sizeSpacing + "," + sizeLetter
+                + "," + sizeSpace + "," + sizeCorner;
+    }
+    /** For tests: width/height dp of the first key in a row. */
+    public float[] debugKeySizeDp(int row) {
+        if (row >= rows.size() || rows.get(row).isEmpty()) return null;
+        RectF r = rows.get(row).get(0).rect;
+        float d = getResources().getDisplayMetrics().density;
+        return new float[]{r.width() / d, r.height() / d};
+    }
     /** For tests: label of key hit at dp coordinates, or null. */
     public String debugKeyLabelAt(float xDp, float yDp) {
         Key k = keyAt(dp(xDp), dp(yDp));
@@ -136,6 +169,14 @@ public class KeyboardView extends View {
     }
     /** For tests: current suggestion strip words. */
     public List<String> getSuggestions() { return new ArrayList<>(suggestions); }
+    /** Toolbar icons: Writing Tools sparkle (3) only in English;
+     *  Bengali/Avro toolbar stays as before (v3.0). */
+    int[] toolbarIcons() {
+        return mode == MODE_EN
+                ? new int[]{0, 1, 2, 3, 4, 5, 6}
+                : new int[]{0, 1, 2, 4, 5, 6};
+    }
+    public int debugToolbarIconCount() { return toolbarIcons().length; }
     public boolean toolbarVisible() {
         return !searchMode && Core.showToolbar(suggestions.size(), toolbarForced);
     }
@@ -200,21 +241,31 @@ public class KeyboardView extends View {
     }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
+    /** Spacebar width slider scales only the space key's weight. */
+    private float effWeight(Key k) {
+        return k.action == A_SPACE && symPage == 0
+                ? k.weight * sizeSpace / 100f : k.weight;
+    }
     private float stripH() { return searchMode ? 0 : dp(44); }
-    /** Total keyboard height in dp (v2.8): Bengali 330, English
-     *  and Avro a little taller at 354 — Krishna found the English
-     *  board too short next to Gboard; taller rows with gaps match
-     *  its proportions. Panels use the same height per layout so
-     *  opening one does not make the keyboard jump. */
-    public int totalHeightDp() { return mode == MODE_BN ? 330 : 354; }
+    /** Total keyboard height in dp (v3.0): Bengali 330, English
+     *  and Avro 288. Measured from Krishna's screenshots, a Gboard
+     *  English key is ~93x124px (width:height 0.75, near-square)
+     *  while v2.8's 354dp board made ours ~89x167px (0.53, tall
+     *  boxes). 60dp rows with 6dp vertical inset give a 36x48dp
+     *  key (0.75) at 412dp width. Panels use the same height per
+     *  layout so opening one does not make the keyboard jump. */
+    public int totalHeightDp() {
+        int base = mode == MODE_BN ? 330 : 288;
+        return Math.round(48 + (base - 48) * sizeHeight / 100f);
+    }
     private float rowH() {
         // Bengali letters: 44dp toolbar + 6 x 47dp rows + 4 = 330.
         // Bengali symbols/number pad: 4 x 70.5 = 330 total.
         // English/Avro (letters, symbols, number pad):
-        // 4 x 76.5 + 44 + 4 = 354 total.
-        if (mode == MODE_BN)
-            return dp(symPage == 0 ? 47 : 70.5f);
-        return dp(76.5f);
+        // 4 x 60 + 44 + 4 = 288 total (v3.0 square keys).
+        float base = mode == MODE_BN
+                ? (symPage == 0 ? 47f : 70.5f) : 60f;
+        return dp(base * sizeHeight / 100f);
     }
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
@@ -259,15 +310,20 @@ public class KeyboardView extends View {
         // cells with clear space between rows; Bengali letters keep
         // the approved tight demo spacing.
         boolean spacious = !(mode == MODE_BN && symPage == 0);
-        float hIn = dp(spacious ? 2.5f : 1.5f);
-        float vIn = dp(spacious ? 6f : 1.5f);
+        float hIn = dp((spacious ? 2f : 1.5f) * sizeSpacing / 100f);
+        // Bengali symbols keep the 330dp board (no jump from the
+        // letter rows) but take a deep vertical inset so their
+        // keys are near-square too instead of tall boxes.
+        float vIn = Math.min(dp((!spacious ? 1.5f
+                : (mode == MODE_BN ? 12f : 6f)) * sizeSpacing / 100f),
+                rowH() / 2 - dp(2));
         for (List<Key> row : rows) {
             float total = 0;
-            for (Key k : row) total += k.weight;
+            for (Key k : row) total += effWeight(k);
             float x = margin;
             float avail = w - 2 * margin;
             for (Key k : row) {
-                float kw = avail * k.weight / total;
+                float kw = avail * effWeight(k) / total;
                 k.rect.set(x + hIn, y + vIn, x + kw - hIn, y + rowH() - vIn);
                 x += kw;
             }
@@ -687,9 +743,10 @@ public class KeyboardView extends View {
         if (searchMode) {
             // no strip
         } else if (toolbarVisible()) {
-            float cell = getWidth() / (float) Core.TOOLBAR.length;
-            for (int i = 0; i < Core.TOOLBAR.length; i++) {
-                drawToolbarIcon(canvas, i, cell * (i + 0.5f),
+            int[] icons = toolbarIcons();
+            float cell = getWidth() / (float) icons.length;
+            for (int i = 0; i < icons.length; i++) {
+                drawToolbarIcon(canvas, icons[i], cell * (i + 0.5f),
                         stripH() / 2, textColor);
             }
         } else {
@@ -775,7 +832,7 @@ public class KeyboardView extends View {
                     // other keys have lightly rounded corners.
                     float radius = (k.action == A_SYM || k.action == A_ENTER)
                             ? Math.min(k.rect.width(), k.rect.height()) / 2
-                            : dp(7);
+                            : dp(7f * sizeCorner / 100f);
                     canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
                     if (keyBorders && k != pressed && !active) {
                         keyPaint.setStyle(Paint.Style.STROKE);
@@ -814,6 +871,7 @@ public class KeyboardView extends View {
                             : k.label.length() > 3 ? dp(17)
                             : k.label.startsWith("◌") ? dp(26)
                             : enLetters ? dp(24) : dp(23);
+                    base *= sizeLetter / 100f;
                     drawFitted(canvas, k.label, k.rect.centerX(), k.rect.centerY(),
                             k.rect.width() - dp(4), base);
                 }
@@ -926,13 +984,15 @@ public class KeyboardView extends View {
                 if (y < stripH()) {
                     if (listener != null) listener.onPressFeedback();
                     if (toolbarVisible()) {
-                        int idx = (int) (x / (getWidth() / (float) Core.TOOLBAR.length));
+                        int[] icons = toolbarIcons();
+                        int idx = (int) (x / (getWidth() / (float) icons.length));
+                        idx = icons[Math.max(0, Math.min(icons.length - 1, idx))];
                         if (listener != null) {
-                            switch (Math.max(0, Math.min(6, idx))) {
+                            switch (idx) {
                                 case 0: listener.onMenu(); break;
                                 case 1: karState.reset(); rebuild(); listener.onEmoji(); break;
                                 case 2: listener.onGif(); break;
-                                case 3: listener.onMenu(); break; // sparkle: menu
+                                case 3: listener.onWritingTools(); break;
                                 case 4: karState.reset(); rebuild(); listener.onClipboard(); break;
                                 case 5: listener.onSettings(); break;
                                 default: listener.onVoice(); break;

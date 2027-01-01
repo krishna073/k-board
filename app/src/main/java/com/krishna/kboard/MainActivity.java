@@ -135,6 +135,11 @@ public class MainActivity extends Activity {
         root.addView(text("K • BOARD", 42, INK, true));
         root.addView(text("Bengali • Avro • English keyboard", 16, GREY, false),
                 lp(-1, -2, 8));
+        // Time-of-day greeting (v3.0), phone clock, no name.
+        root.addView(text(Core.greetingForHour(
+                java.util.Calendar.getInstance()
+                        .get(java.util.Calendar.HOUR_OF_DAY)) + " 👋",
+                18, TEAL, true), lp(-1, -2, 14));
         android.view.View rule = new android.view.View(this);
         rule.setBackgroundColor(TEAL);
         root.addView(rule, lp(dp(36), dp(4), 22));
@@ -248,6 +253,68 @@ public class MainActivity extends Activity {
         });
         root.addView(sensitivity, lp(-1, -2, 6));
 
+        // Keyboard size (v3.0): Krishna tunes the board himself.
+        // Percent sliders, 100 = Gboard-proportioned default; the
+        // keyboard picks them up next time it opens.
+        root.addView(text("Keyboard size", 17, INK, true), lp(-1, -2, 24));
+        final java.util.List<SeekBar> sizeBars = new ArrayList<>();
+        final int[][] sizeRanges = new int[5][];
+        String[][] sizeDefs = {
+                {"Keyboard height", "kb_height"},
+                {"Key spacing", "kb_spacing"},
+                {"Letter size", "kb_letter"},
+                {"Spacebar width", "kb_space"},
+                {"Key corner roundness", "kb_corner"}};
+        int[][] ranges = {{70, 130}, {0, 200}, {70, 140}, {60, 160}, {0, 200}};
+        for (int i = 0; i < sizeDefs.length; i++) {
+            sizeRanges[i] = ranges[i];
+            root.addView(text(sizeDefs[i][0], 16, INK, false), lp(-1, -2, 12));
+            SeekBar bar = sizeSlider(sizeDefs[i][1], ranges[i][0], ranges[i][1]);
+            sizeBars.add(bar);
+            root.addView(bar, lp(-1, -2, 2));
+        }
+        Button resetSize = pillButton("Reset size", false);
+        resetSize.setOnClickListener(v -> {
+            SharedPreferences.Editor e = prefs().edit();
+            for (String[] d : sizeDefs) e.putInt(d[1], 100);
+            e.apply();
+            for (int i = 0; i < sizeBars.size(); i++)
+                sizeBars.get(i).setProgress(100 - sizeRanges[i][0]);
+            toast("Keyboard size reset.");
+        });
+        root.addView(resetSize, lp(-1, -2, 14));
+        root.addView(text("Drag a slider, then open the keyboard to see "
+                + "the change. Reset size brings back the default.",
+                13, GREY, false), lp(-1, -2, 4));
+
+        root.addView(text("Clipboard", 17, INK, true), lp(-1, -2, 24));
+        final TextView keepLabel = text("", 16, INK, false);
+        root.addView(keepLabel, lp(-1, -2, 12));
+        SeekBar keepBar = new SeekBar(this);
+        keepBar.setMax(23);
+        keepBar.setProgressTintList(ColorStateList.valueOf(TEAL));
+        keepBar.setThumbTintList(ColorStateList.valueOf(TEAL));
+        int keepHours = Math.max(1, Math.min(24,
+                prefs().getInt("clip_keep_hours", 24)));
+        keepBar.setProgress(keepHours - 1);
+        keepLabel.setText("Keep copied items for: " + keepHours
+                + (keepHours == 1 ? " hour" : " hours"));
+        keepBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int progress, boolean fromUser) {
+                int h = progress + 1;
+                keepLabel.setText("Keep copied items for: " + h
+                        + (h == 1 ? " hour" : " hours"));
+                if (fromUser)
+                    prefs().edit().putInt("clip_keep_hours", h).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) {}
+        });
+        root.addView(keepBar, lp(-1, -2, 2));
+        root.addView(text("Recent copied items older than this are "
+                + "deleted by themselves. Pinned items are never "
+                + "deleted.", 13, GREY, false), lp(-1, -2, 4));
+
         root.addView(text("Privacy", 17, INK, true), lp(-1, -2, 24));
         root.addView(settingSwitch("Learn from typing",
                 "learn_from_typing", true), lp(-1, -2, 8));
@@ -300,6 +367,25 @@ public class MainActivity extends Activity {
                 .putString("clips", clips.serialize())
                 .apply();
         toast("Learned words and clipboard history deleted.");
+    }
+
+    /** Percent slider (v3.0 Keyboard size), saved on every drag. */
+    private SeekBar sizeSlider(final String key, final int min, int max) {
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max - min);
+        bar.setProgressTintList(ColorStateList.valueOf(TEAL));
+        bar.setThumbTintList(ColorStateList.valueOf(TEAL));
+        int cur = prefs().getInt(key, 100);
+        bar.setProgress(Math.max(min, Math.min(max, cur)) - min);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int progress, boolean fromUser) {
+                if (fromUser)
+                    prefs().edit().putInt(key, progress + min).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) {}
+        });
+        return bar;
     }
 
     private Switch settingSwitch(String label, String key, boolean def) {

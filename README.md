@@ -76,11 +76,19 @@ no trackers.
   the top row (long-press for the digit), inset second row, wide
   shift (filled arrow) and backspace, lowercase by default with
   shift for capitals, no extra globe key, wide spacebar and a
-  round accent-coloured enter key. English/Avro boards are a
-  little taller (354dp) with airy gaps; Bengali stays 330dp, and
-  panels match the layout height so nothing jumps. The suggestion
+  round accent-coloured enter key. English/Avro boards are
+  288dp with near-square keys (v3.0, measured against Gboard);
+  Bengali stays 330dp, and panels match the layout height so
+  nothing jumps. The suggestion
   strip now keeps the grid icon on the left and a mic in a circle
   on the right, with three suggestions between them, like Gboard.
+- **Fixed panel header + emoji backspace (v2.9):** every panel
+  (Emoji, Emoji Kitchen, Clipboard, Menu, GIF) keeps its back
+  arrow and title fixed above the scrolling content, so the way
+  back to the keyboard never scrolls off-screen. The emoji
+  panel header also has a backspace button: tap to delete a
+  wrong emoji in place (the whole emoji, never half of one),
+  hold to keep deleting.
 - **Privacy settings (v2.7):** Settings → Privacy has a
   **Learn from typing** toggle (off stops new learning; words
   already learned stay until deleted) and **Delete learned words
@@ -110,7 +118,29 @@ no trackers.
 - Long-press the spacebar to switch layouts; slide on the spacebar or the
   cursor key to move the cursor.
 - **Gboard-like height:** Bengali 330dp total including the
-  toolbar; English/Avro 354dp with taller, airier rows (v2.8).
+  toolbar; English/Avro 288dp with near-square keys (v3.0).
+- **Keyboard size sliders (v3.0):** Settings → Keyboard size —
+  keyboard height, key spacing, letter size, spacebar width and
+  key corner roundness, each a percent slider (100 = default)
+  with a Reset size button. Changes apply live and are saved.
+- **Clipboard retention (v3.0):** Settings → Clipboard → Keep
+  copied items for 1–24 hours (default 24). Recent clips older
+  than that delete themselves; pinned clips are never deleted.
+- **Writing Tools (v3.0, English layout only):** the ✦✎ toolbar
+  button opens offline tools — Fix mistakes, Capitalize
+  sentences, Title Case, UPPER CASE, lower case, Remove extra
+  spaces — with a before/after preview and Apply. Nothing
+  leaves the phone. The sparkle button does not appear in the
+  Bengali/Avro toolbar.
+- **Voice typing (v3.0):** after speech stops the mic stays
+  active about 3 seconds waiting for more; speak again to
+  continue, stay silent to finish, or tap 🎤 to stop. Partial
+  results show while you speak.
+- **Clean strip (v3.0):** with nothing typed yet, no suggestions
+  appear — the toolbar stays clear like Gboard. Suggestions
+  start once you type; next-word prediction follows a space.
+- **Greeting (v3.0):** the settings page greets by time of day
+  (Good morning / afternoon / evening / night).
 - **Key borders (v2.0):** Gboard-style toggle in settings and the
   menu. ON = rounded box per key with gaps (default), OFF = flat
   letters on the background.
@@ -154,7 +184,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 2.8 19` → `~/workspace/your_files/KBoard-2.8.apk`
+- Build: `./build-manual.sh 3.0 21` → `~/workspace/your_files/KBoard-3.0.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

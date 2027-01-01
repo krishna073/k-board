@@ -9,6 +9,16 @@ import java.util.Map;
 public final class Core {
     private Core() {}
 
+    /** Time-of-day greeting for the settings page (v3.0).
+     *  05-11 morning, 12-16 afternoon, 17-20 evening, else night. */
+    public static String greetingForHour(int hour) {
+        int h = ((hour % 24) + 24) % 24;
+        if (h >= 5 && h < 12) return "Good morning";
+        if (h >= 12 && h < 17) return "Good afternoon";
+        if (h >= 17 && h < 21) return "Good evening";
+        return "Good night";
+    }
+
     // ---------- Avro phonetic ----------
     // Whole-word exceptions for very common words whose spelling is irregular.
     private static final Map<String, String> EXCEPTIONS = new LinkedHashMap<>();
@@ -452,6 +462,46 @@ public final class Core {
     public static String voiceLanguage(int mode) {
         return mode == 2 ? "en-US" : "bn-BD";
     }
+
+    /** Voice session state (v3.0): after speech stops the mic
+     *  stays active about 3 seconds waiting for more; speaking
+     *  again continues, 3s of silence ends the session. The
+     *  recognizer itself ends after each phrase, so the service
+     *  restarts it while this session says RESTART. Pure logic,
+     *  unit-tested with fake timestamps. */
+    public static final class VoiceSession {
+        public static final long SILENCE_MS = 3000;
+        public static final int RESTART = 1, STOP = 0;
+        private boolean active;
+        private long lastSpeechAt;
+        private int emptyRounds;
+        public void start(long now) {
+            active = true; lastSpeechAt = now; emptyRounds = 0;
+        }
+        public boolean isActive() { return active; }
+        public void stop() { active = false; }
+        /** A phrase was heard: keep listening for the next one. */
+        public int onResult(boolean hasText, long now) {
+            if (!active) return STOP;
+            if (hasText) { lastSpeechAt = now; emptyRounds = 0; }
+            return decide(now);
+        }
+        /** Recognizer error: 6 = speech timeout, 7 = no match —
+         *  both just mean silence, so wait out the 3 seconds.
+         *  Anything else (network, audio, permission) stops. */
+        public int onError(int error, long now) {
+            if (!active) return STOP;
+            if (error != 6 && error != 7) { active = false; return STOP; }
+            return decide(now);
+        }
+        private int decide(long now) {
+            if (now - lastSpeechAt >= SILENCE_MS || ++emptyRounds > 6) {
+                active = false;
+                return STOP;
+            }
+            return RESTART;
+        }
+    }
     /** GifSnap GIF search URL (public API, no key). v1.9 replaced
      *  Openverse: its anonymous search quota is 10/day per IP and
      *  1/min on shared networks, so on mobile-carrier NAT addresses
@@ -732,7 +782,9 @@ public final class Core {
     public static List<String> predictNext(String prev, Dict dict,
             Bigrams bigrams, UserDict user, int max) {
         List<String> out = new ArrayList<>();
-        if (max <= 0) return out;
+        // v3.0: nothing typed yet (no previous word) -> no
+        // suggestions at all, clean toolbar like Gboard.
+        if (max <= 0 || prev == null || prev.isEmpty()) return out;
         if (user != null)
             for (String w : user.learnedNext(prev))
                 if (!out.contains(w) && !w.equals(prev)) out.add(w);
@@ -982,9 +1034,16 @@ public final class Core {
         public static final int MAX = 20;
         public static final int MAX_PINNED = 20;
         private final List<String> items = new ArrayList<>();
+        private final List<Long> itemTimes = new ArrayList<>();
         private final List<String> pinned = new ArrayList<>();
         public ClipboardStore() {}
         public ClipboardStore(String serialized) {
+            this(serialized, System.currentTimeMillis());
+        }
+        /** Format: pinned \u0002 items \u0002 itemTimes(csv).
+         *  Older saves have no times; those clips get "now" as
+         *  their time so an upgrade never deletes them at once. */
+        public ClipboardStore(String serialized, long now) {
             if (serialized == null || serialized.isEmpty()) return;
             String[] parts = serialized.split("\u0002", -1);
             if (parts.length >= 2) {
@@ -992,49 +1051,86 @@ public final class Core {
                     if (!s.isEmpty()) pinned.add(s);
                 for (String s : parts[1].split("\u0001", -1))
                     if (!s.isEmpty()) items.add(s);
+                if (parts.length >= 3 && !parts[2].isEmpty()) {
+                    for (String s : parts[2].split(",", -1)) {
+                        try { itemTimes.add(Long.parseLong(s)); }
+                        catch (Exception e) { itemTimes.add(now); }
+                    }
+                }
             } else {
                 for (String s : serialized.split("\u0001", -1))
                     if (!s.isEmpty()) items.add(s);
             }
+            while (itemTimes.size() < items.size()) itemTimes.add(now);
+            while (itemTimes.size() > items.size())
+                itemTimes.remove(itemTimes.size() - 1);
         }
-        public void add(String text) {
+        public void add(String text) { add(text, System.currentTimeMillis()); }
+        public void add(String text, long now) {
             if (text == null) return;
-            // Keep the copied text exactly as copied (v2.3): trimming
-            // silently changed pasted text, and the old 2000-char cap
-            // silently cut long copies in half.
             if (text.trim().isEmpty()) return;
             String t = text;
             if (t.length() > 20000) t = t.substring(0, 20000);
-            if (pinned.contains(t)) return; // already pinned; stays put
-            items.remove(t);
+            if (pinned.contains(t)) return;
+            int old = items.indexOf(t);
+            if (old >= 0) { items.remove(old); itemTimes.remove(old); }
             items.add(0, t);
-            while (items.size() > MAX) items.remove(items.size() - 1);
+            itemTimes.add(0, now);
+            while (items.size() > MAX) {
+                items.remove(items.size() - 1);
+                itemTimes.remove(itemTimes.size() - 1);
+            }
+        }
+        /** Delete recent clips older than keepHours (1..24).
+         *  Pinned clips are never deleted by age. Returns count. */
+        public int pruneExpired(long now, int keepHours) {
+            int hours = Math.max(1, Math.min(24, keepHours));
+            long limit = hours * 3600000L;
+            int removed = 0;
+            for (int i = items.size() - 1; i >= 0; i--) {
+                if (now - itemTimes.get(i) > limit) {
+                    items.remove(i); itemTimes.remove(i); removed++;
+                }
+            }
+            return removed;
         }
         public List<String> items() { return new ArrayList<>(items); }
         public List<String> pinnedItems() { return new ArrayList<>(pinned); }
         public boolean isPinned(String text) { return pinned.contains(text); }
         public void pin(String text) {
             if (text == null || text.trim().isEmpty()) return;
-            items.remove(text);
+            int i = items.indexOf(text);
+            if (i >= 0) { items.remove(i); itemTimes.remove(i); }
             pinned.remove(text);
             pinned.add(0, text);
             while (pinned.size() > MAX_PINNED)
                 pinned.remove(pinned.size() - 1);
         }
         public void unpin(String text) {
+            unpin(text, System.currentTimeMillis());
+        }
+        public void unpin(String text, long now) {
             if (pinned.remove(text)) {
-                items.remove(text);
+                int i = items.indexOf(text);
+                if (i >= 0) { items.remove(i); itemTimes.remove(i); }
                 items.add(0, text);
-                while (items.size() > MAX) items.remove(items.size() - 1);
+                itemTimes.add(0, now);
+                while (items.size() > MAX) {
+                    items.remove(items.size() - 1);
+                    itemTimes.remove(itemTimes.size() - 1);
+                }
             }
         }
         public void remove(String text) {
-            items.remove(text);
+            int i = items.indexOf(text);
+            if (i >= 0) { items.remove(i); itemTimes.remove(i); }
             pinned.remove(text);
         }
         /** Clear recent history; pinned clips stay (Gboard behaviour). */
-        public void clear() { items.clear(); }
-        public void clearAll() { items.clear(); pinned.clear(); }
+        public void clear() { items.clear(); itemTimes.clear(); }
+        public void clearAll() {
+            items.clear(); itemTimes.clear(); pinned.clear();
+        }
         public String serialize() {
             StringBuilder sb = new StringBuilder();
             for (String s : pinned) {
@@ -1048,11 +1144,85 @@ public final class Core {
                 first = false;
                 sb.append(clean(s));
             }
+            sb.append('\u0002');
+            for (int i = 0; i < itemTimes.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(itemTimes.get(i));
+            }
             return sb.toString();
         }
         private static String clean(String s) {
             return s.replace("\u0001", " ").replace("\u0002", " ");
         }
+    }
+
+    // ---------- Writing Tools (v3.0, offline, English only) ----------
+    public static String removeExtraSpaces(String s) {
+        if (s == null) return "";
+        return s.replaceAll("[ \t]+", " ")
+                .replaceAll(" +([,.!?;:।])", "$1")
+                .replaceAll("([,.!?;:।])([^ \n])", "$1 $2")
+                .trim();
+    }
+    public static String capitalizeSentences(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(s);
+        boolean start = true;
+        for (int i = 0; i < sb.length(); i++) {
+            char c = sb.charAt(i);
+            if (start && Character.isLetter(c)) {
+                sb.setCharAt(i, Character.toUpperCase(c));
+                start = false;
+            } else if (".!?।".indexOf(c) >= 0) {
+                start = true;
+            } else if (!Character.isWhitespace(c)) {
+                start = false;
+            }
+        }
+        return sb.toString();
+    }
+    public static String titleCase(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder();
+        boolean start = true;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isLetter(c)) {
+                sb.append(start ? Character.toUpperCase(c)
+                        : Character.toLowerCase(c));
+                start = false;
+            } else {
+                sb.append(c);
+                if (Character.isWhitespace(c)) start = true;
+            }
+        }
+        return sb.toString();
+    }
+    /** Fix mistakes: autocorrect each word with the dictionary,
+     *  capitalise sentence starts, tidy spaces/punctuation. */
+    public static String fixMistakes(String s, Dict dict, UserDict user) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder();
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (Character.isLetter(c) || c == '\'') {
+                int j = i;
+                while (j < s.length()
+                        && (Character.isLetter(s.charAt(j))
+                            || s.charAt(j) == '\''))
+                    j++;
+                String word = s.substring(i, j);
+                String fixed = word.length() >= 3 && dict != null
+                        ? autocorrect(word, dict, user) : null;
+                sb.append(fixed != null ? fixed : word);
+                i = j;
+            } else {
+                sb.append(c);
+                i++;
+            }
+        }
+        return capitalizeSentences(removeExtraSpaces(sb.toString()));
     }
 
     // ---------- Emoji Kitchen (v2.8) ----------
