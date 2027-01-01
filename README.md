@@ -2,7 +2,9 @@
 
 Krishna's own Bengali keyboard for Android: Gboard-style Bengali layout, Avro
 phonetic, and English. Theme pack, small (~750 KB with dictionaries), no ads,
-no trackers.
+no trackers. Since v3.7 the app icon is a teal circle with a white
+keyboard, a "K", and a small gold badge with the Bengali letter
+ক (adaptive icon, with a legacy icon for older Android).
 
 ![K Board Bengali layout](screenshot.png)
 ![Kar row](screenshot-kar.png)
@@ -216,7 +218,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 3.6 27` → `~/workspace/your_files/KBoard-3.6.apk`
+- Build: `./build-manual.sh 3.7 28` → `~/workspace/your_files/KBoard-3.7.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#009696" android:pathData="M54,3 m-51,0 a51,51 0 1,0 102,0 a51,51 0 1,0 -102,0"/>
+    <group android:pivotX="54" android:pivotY="52" android:scaleX="0.96" android:scaleY="0.96">
+    <!-- White circle behind the K -->
+    <path android:fillColor="#FFFFFF" android:pathData="M53.6,20.2 m-15.3,0 a15.3,15.3 0 1,0 30.6,0 a15.3,15.3 0 1,0 -30.6,0"/>
+    <path android:strokeColor="#D4A020" android:strokeWidth="1.7" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M60.8,21.6 A15.3,15.3 0 0 1 68.8,37.8"/>
+    <!-- Keyboard body with speech-bubble tip -->
+    <path android:fillColor="#FFFFFF" android:pathData="M30.1,39 h47.9 a7.4,7.4 0 0 1 7.4,7.4 v18.7 a7.4,7.4 0 0 1 -7.4,7.4 H60 l-6,7.7 l-6,-7.7 H30.1 a7.4,7.4 0 0 1 -7.4,-7.4 V46.4 a7.4,7.4 0 0 1 7.4,-7.4 z"/>
+    <path android:fillColor="#009696" android:pathData="M28.7,46.1 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M35.8,46.1 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M42.9,46.1 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M50.0,46.1 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M57.1,46.1 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M64.2,46.1 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M71.3,46.1 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M78.4,46.1 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M28.7,54.0 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M35.8,54.0 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M42.9,54.0 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M50.0,54.0 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M57.1,54.0 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M64.2,54.0 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M71.3,54.0 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M78.4,54.0 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M28.7,61.9 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M35.8,61.9 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M42.9,61.9 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M50.0,61.9 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M57.1,61.9 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M64.2,61.9 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M71.3,61.9 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <path android:fillColor="#009696" android:pathData="M78.4,61.9 m-2.53,0 a2.53,2.53 0 1,0 5.06,0 a2.53,2.53 0 1,0 -5.06,0"/>
+    <!-- Spacebar -->
+    <path android:fillColor="#009696" android:pathData="M37.5,67.4 h33 a1.6,1.6 0 0 1 0,3.2 h-33 a1.6,1.6 0 0 1 0,-3.2 z"/>
+    <!-- K -->
+    <path android:fillColor="#00696E" android:pathData="M47,24.8 h4.7 v6.4 l7.6,-6.4 h5.4 l-8.9,7.7 l9.4,8.1 h-5.6 l-7.9,-7.1 v7.1 H47 z"/>
+    <!-- Gold badge with Bengali ka -->
+    <path android:fillColor="#D4A020" android:strokeColor="#FFFFFF" android:strokeWidth="1.2"
+        android:pathData="M68,34.55 m-6.75,0 a6.75,6.75 0 1,0 13.5,0 a6.75,6.75 0 1,0 -13.5,0"/>
+    <group android:translateX="63.7" android:translateY="44.4" android:scaleX="0.01" android:scaleY="-0.01">
+        <path android:fillColor="#00696E" android:pathData="M825 258Q825 225 811.5 195.0Q798 165 765.0 146.0Q732 127 673 127Q632 127 602 133L606 243Q611 242 618.5 241.5Q626 241 638 241Q674 241 685.0 253.5Q696 266 696 284Q696 316 657.0 341.0Q618 366 543 381V0H411Q355 81 266.5 132.5Q178 184 66 203L16 321Q103 370 207.5 415.5Q312 461 414 490V512H-10V622H867V512H541V491Q620 479 684.5 448.0Q749 417 787.0 369.5Q825 322 825 258ZM184 278Q240 267 301.0 234.5Q362 202 413 151Q412 163 411.5 176.5Q411 190 411 204V371Q352 352 297.5 329.0Q243 306 184 278Z"/>
+    </group>
+    </group>
+</vector>
