@@ -46,6 +46,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private TextView gifQueryView;
     private TextView gifStatus;
     private GridLayout gifGrid;
+    InputConnection testConnection;   // tests inject a recording connection
     String lastGifSearchUrl;          // for tests: last built search URL
     boolean gifFetchEnabled = true;   // tests disable the network fetch
 
@@ -72,10 +73,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         clipStore = new Core.ClipboardStore(prefs().getString("clips", ""));
         clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
-            clipboard.addPrimaryClipChangedListener(() -> {
-                String t = currentClipText();
-                if (t != null) { clipStore.add(t); saveClips(); }
-            });
+            clipboard.addPrimaryClipChangedListener(this::captureCurrentClip);
         }
     }
 
@@ -93,6 +91,70 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
     private void saveClips() {
         prefs().edit().putString("clips", clipStore.serialize()).apply();
+    }
+
+    /** Read the system clipboard into history if possible (v2.3).
+     *  Android 10+ only lets the focused app or the default IME read the
+     *  clipboard, and the change listener is not delivered while the
+     *  keyboard is hidden — so copies made in other apps often never
+     *  reached history and "paste" had nothing to paste. Capture is
+     *  therefore retried every time the keyboard starts/shows/opens the
+     *  clipboard panel, not only on the listener. */
+    String captureCurrentClip() {
+        String t = currentClipText();
+        if (t != null && !t.trim().isEmpty()) { clipStore.add(t); saveClips(); }
+        return t;
+    }
+
+    /** Paste known text at the cursor (v2.3). commitText's result was
+     *  previously ignored, so a refused commit failed silently. If the
+     *  editor refuses direct commit, put the text on the system
+     *  clipboard and ask the editor itself to paste — that path also
+     *  works where the IME may not read the clipboard directly. */
+    boolean pasteText(String text) {
+        if (text == null || text.isEmpty()) return false;
+        InputConnection c = ic();
+        if (c == null) return false;
+        commitAvro();
+        boolean done = false;
+        try {
+            c.beginBatchEdit();
+            done = c.commitText(text, 1);
+        } catch (Exception ignored) {
+        } finally {
+            try { c.endBatchEdit(); } catch (Exception ignored) {}
+        }
+        if (done) { updateSuggestions(); return true; }
+        try {
+            if (clipboard != null)
+                clipboard.setPrimaryClip(ClipData.newPlainText("K Board", text));
+            if (c.performContextMenuAction(android.R.id.paste)) {
+                updateSuggestions();
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    /** One-tap paste of the latest copy (v2.3), for when long-press
+     *  paste in the host field does nothing. Order: text we can read
+     *  ourselves, then the editor's own paste action (the host app
+     *  reads the system clipboard itself, bypassing IME clipboard
+     *  restrictions), then the newest history item. */
+    boolean pasteLatest() {
+        InputConnection c = ic();
+        if (c == null) return false;
+        String t = captureCurrentClip();
+        if (t != null && !t.trim().isEmpty()) return pasteText(t);
+        commitAvro();
+        try {
+            if (c.performContextMenuAction(android.R.id.paste)) {
+                updateSuggestions();
+                return true;
+            }
+        } catch (Exception ignored) {}
+        java.util.List<String> items = clipStore.items();
+        return !items.isEmpty() && pasteText(items.get(0));
     }
 
     @Override public View onCreateInputView() {
@@ -121,8 +183,14 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
+    @Override public void onWindowShown() {
+        super.onWindowShown();
+        captureCurrentClip();
+    }
+
     @Override public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
+        captureCurrentClip();
         avroBuffer.setLength(0);
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
@@ -146,7 +214,10 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     }
 
     // ---------- composing / suggestions ----------
-    private InputConnection ic() { return getCurrentInputConnection(); }
+    private InputConnection ic() {
+        return testConnection != null ? testConnection
+                : getCurrentInputConnection();
+    }
 
     private void commitAvro() {
         if (avroBuffer.length() == 0) return;
@@ -410,15 +481,28 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     @Override public void onClipboard() {
         if (panelContent == null) return;
-        String cur = currentClipText();
-        if (cur != null) { clipStore.add(cur); saveClips(); }
+        captureCurrentClip();
         panelContent.removeAllViews();
         panelContent.setBackgroundColor(darkTheme() ? 0xFF1E1E1E : 0xFFF2F2F2);
         panelHeader("ক্লিপবোর্ড");
+        // Direct paste (v2.3): works even when long-press paste in the
+        // host field does nothing, and when the copied text never made
+        // it into history.
+        Button paste = new Button(this);
+        paste.setText("📋 সর্বশেষ কপি পেস্ট করো");
+        paste.setTextSize(16);
+        paste.setMinHeight(dp(52));
+        paste.setMinimumHeight(dp(52));
+        paste.setOnClickListener(v -> {
+            if (pasteLatest()) hidePanel();
+            else toast("পেস্ট করার মতো কিছু পাওয়া যায়নি। আগে লেখা কপি করো।");
+        });
+        panelContent.addView(paste);
         List<String> items = clipStore.items();
         if (items.isEmpty()) {
             TextView t = new TextView(this);
-            t.setText("কিছু কপি করা নেই। কোথাও লেখা কপি করলে এখানে আসবে।");
+            t.setText("কিছু কপি করা নেই। কোথাও লেখা কপি করে উপরের বাটনে পেস্ট করো, "
+                    + "অথবা কিবোর্ড খুললে এখানে জমা হবে।");
             t.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
             t.setPadding(dp(16), dp(16), dp(16), dp(16));
             panelContent.addView(t);
@@ -432,12 +516,15 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             t.setTextColor(darkTheme() ? Color.WHITE : Color.BLACK);
             t.setTextSize(15);
             t.setPadding(dp(16), dp(12), dp(8), dp(12));
-            t.setOnClickListener(v -> {
-                commitAvro();
-                InputConnection c = ic();
-                if (c != null) c.commitText(item, 1);
-                hidePanel();
-            });
+            // Whole row is the tap target (v2.3), not only the text;
+            // failure is reported instead of silently closing.
+            View.OnClickListener pick = v -> {
+                if (pasteText(item)) hidePanel();
+                else toast("এই জায়গায় পেস্ট করা যাচ্ছে না।");
+            };
+            t.setOnClickListener(pick);
+            row.setOnClickListener(pick);
+            row.setClickable(true);
             Button del = new Button(this);
             del.setText("✕");
             del.setOnClickListener(v -> {

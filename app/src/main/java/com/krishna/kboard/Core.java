@@ -516,9 +516,12 @@ public final class Core {
         }
         public void add(String text) {
             if (text == null) return;
-            String t = text.trim();
-            if (t.isEmpty()) return;
-            if (t.length() > 2000) t = t.substring(0, 2000);
+            // Keep the copied text exactly as copied (v2.3): trimming
+            // silently changed pasted text, and the old 2000-char cap
+            // silently cut long copies in half.
+            if (text.trim().isEmpty()) return;
+            String t = text;
+            if (t.length() > 20000) t = t.substring(0, 20000);
             items.remove(t);
             items.add(0, t);
             while (items.size() > MAX) items.remove(items.size() - 1);

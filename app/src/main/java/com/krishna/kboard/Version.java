@@ -1,6 +1,6 @@
 package com.krishna.kboard;
 public final class Version {
-    public static final String NAME = "2.2";
-    public static final int CODE = 13;
+    public static final String NAME = "2.3";
+    public static final int CODE = 14;
     private Version() {}
 }

@@ -29,6 +29,12 @@ no trackers.
 - **Avro phonetic:** ami, kemon, bhalo, bangla type the Bengali words.
 - **English QWERTY**, offline word suggestions, emoji panel, clipboard
   (stays on the phone), Bengali digits.
+- **Clipboard paste fixed (v2.3):** copies are captured whenever the
+  keyboard starts or shows (Android does not deliver clipboard changes
+  to a hidden keyboard), tapping a history item pastes it at the
+  cursor, and the panel has a direct "paste latest copy" button for
+  fields where long-press paste does nothing. Copied text is kept
+  exactly as copied.
 - **Symbols page** matches Gboard: `1-0`, `@ # $ _ & - + ( ) /`,
   `=\< * " ' : ; ! ?`, bottom `ABC , 12/34 English .` enter.
   `12/34` (or `=\<`) opens Gboard's **number pad**: narrow tall left

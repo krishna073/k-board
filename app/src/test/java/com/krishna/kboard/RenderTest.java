@@ -27,7 +27,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build13/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build14/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -688,6 +688,111 @@ public class RenderTest {
                 "android.permission.INTERNET",
                 "android.permission.REQUEST_INSTALL_PACKAGES",
                 "android.permission.RECORD_AUDIO")), perms);
+    }
+
+    static TextView findTextView(View v, String exact) {
+        if (v instanceof TextView
+                && exact.equals(((TextView) v).getText().toString()))
+            return (TextView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                TextView r = findTextView(g.getChildAt(i), exact);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    /** v2.3 regression: clipboard paste. Krishna: copied text would not
+     *  paste from the panel, and long-press paste did nothing either.
+     *  Panel item tap must commit, the direct paste button must paste
+     *  the latest system copy, and a refused commit must fall back to
+     *  the editor's own paste action. */
+    @Test public void clipboardPasteWorks() throws Exception {
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        ViewGroup container = (ViewGroup) input;
+        View panel = container.getChildAt(0);
+        KeyboardView kv = (KeyboardView) container.getChildAt(1);
+
+        final List<String> committed = new ArrayList<>();
+        final List<Integer> contextActions = new ArrayList<>();
+        final boolean[] commitOk = {true};
+        svc.testConnection = (android.view.inputmethod.InputConnection)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class[]{android.view.inputmethod.InputConnection.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "commitText":
+                            if (commitOk[0]) committed.add(String.valueOf(args[0]));
+                            return commitOk[0];
+                        case "performContextMenuAction":
+                            contextActions.add((Integer) args[0]);
+                            return true;
+                        case "beginBatchEdit": case "endBatchEdit":
+                            return true;
+                        case "getTextBeforeCursor": return "";
+                        case "getSelectedText": return null;
+                        default:
+                            Class<?> r = method.getReturnType();
+                            if (r == boolean.class) return false;
+                            if (r == int.class) return 0;
+                            return null;
+                    }
+                });
+
+        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+            RuntimeEnvironment.getApplication()
+                .getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "test", "কপি করা লেখা"));
+        ShadowLooper.idleMainLooper();
+
+        // Copy is captured and shown; tapping the item pastes it and
+        // the keyboard comes back.
+        svc.onClipboard();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        TextView item = findTextView(input, "কপি করা লেখা");
+        assertNotNull("copied text in clipboard panel", item);
+        renderView(input, 412, "kboard-clipboard.png");
+        item.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue("item tap commits text", committed.contains("কপি করা লেখা"));
+        assertEquals(View.GONE, panel.getVisibility());
+        assertEquals(View.VISIBLE, kv.getVisibility());
+
+        // Direct paste button pastes the newest system copy.
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "test", "সর্বশেষ কপি"));
+        ShadowLooper.idleMainLooper();
+        committed.clear();
+        svc.onClipboard();
+        android.widget.Button paste =
+            findButton(input, "📋 সর্বশেষ কপি পেস্ট করো");
+        assertNotNull("paste button", paste);
+        paste.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue("paste button commits latest copy",
+                committed.contains("সর্বশেষ কপি"));
+        assertEquals(View.VISIBLE, kv.getVisibility());
+
+        // Refused direct commit falls back to editor paste action,
+        // with the item placed on the system clipboard first.
+        commitOk[0] = false;
+        committed.clear(); contextActions.clear();
+        svc.onClipboard();
+        TextView item2 = findTextView(input, "সর্বশেষ কপি");
+        assertNotNull(item2);
+        item2.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue("fallback uses editor paste",
+                contextActions.contains(android.R.id.paste));
+        assertEquals("সর্বশেষ কপি",
+                cm.getPrimaryClip().getItemAt(0).getText().toString());
+        assertEquals(View.VISIBLE, kv.getVisibility());
     }
 
     static SeekBar findSeekBar(View v) {

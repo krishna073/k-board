@@ -328,6 +328,14 @@ public class TestMain {
         ok("clip remove", !cs.items().contains("item29"));
         cs.clear();
         ok("clip clear", cs.items().isEmpty());
+        // v2.3: copied text is kept exactly (no trim), long copies
+        // are not cut at the old 2000-char cap.
+        cs.add("  হুবহু লেখা\n");
+        eq("clip exact text kept", "  হুবহু লেখা\n", cs.items().get(0));
+        StringBuilder longText = new StringBuilder();
+        for (int i = 0; i < 5000; i++) longText.append('ক');
+        cs.add(longText.toString());
+        ok("clip long copy kept", cs.items().get(0).length() == 5000);
 
         // Symbols pages (v1.8, Gboard layout)
         eq("sym1 row2 en", "@ # $ _ & - + ( ) /",
