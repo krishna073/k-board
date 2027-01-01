@@ -239,16 +239,19 @@ public class TestMain {
         eq("voice bn layout", "bn-BD", Core.voiceLanguage(0));
         eq("voice avro layout", "bn-BD", Core.voiceLanguage(1));
         eq("voice english layout", "en-US", Core.voiceLanguage(2));
-        eq("gif url", "https://api.openverse.org/v1/images/?q=happy%20cat"
-                + "&extension=gif&page_size=24&mature=false",
+        eq("gif url", "https://gifsnap.com/api/v1/gifs/search?q=happy%20cat"
+                + "&page=1&limit=50",
                 Core.gifSearchUrl("happy cat"));
-        String fixture = "{\"results\":[{\"url\":\"https://x.org/a.gif\"},"
-                + "{\"url\":\"https:\\/\\/y.org\\/b.gif?size=1\"},"
-                + "{\"url\":\"https://x.org/c.jpg\"},"
-                + "{\"thumbnail\":\"https://x.org/t.gif\"}]}";
+        // Real GifSnap response shape (verified live 2027-01-01).
+        String fixture = "{\"data\":[{\"id\":\"klipy_1\",\"title\":\"Cat\","
+                + "\"url\":\"https://media.gifsnap.com/gifs/klipy_1.gif\","
+                + "\"preview_url\":\"https://media.gifsnap.com/thumbnails/klipy_1.webp\"},"
+                + "{\"id\":\"x\",\"url\":\"https://media.gifsnap.com/gifs/x.webp\"},"
+                + "{\"id\":\"y\",\"url\":\"https:\\/\\/media.gifsnap.com\\/gifs\\/y.gif\"}],"
+                + "\"pagination\":{\"next_page\":2}}";
         ok("gif parse count 2", Core.parseGifUrls(fixture).size() == 2);
-        eq("gif parse first", "https://x.org/a.gif", Core.parseGifUrls(fixture).get(0));
-        eq("gif parse escaped", "https://y.org/b.gif?size=1",
+        eq("gif parse first", "https://media.gifsnap.com/gifs/klipy_1.gif", Core.parseGifUrls(fixture).get(0));
+        eq("gif parse escaped", "https://media.gifsnap.com/gifs/y.gif",
                 Core.parseGifUrls(fixture).get(1));
         ok("gif parse empty", Core.parseGifUrls("{}").isEmpty());
 
@@ -315,13 +318,20 @@ public class TestMain {
                 String.join(" ", Core.SYM1_ROW2_BN));
         eq("sym1 row3", "* \" ' : ; ! ?",
                 String.join(" ", Core.SYM1_ROW3));
-        eq("sym2 row2 en", "[ ] { } < > = \\ ^ °",
-                String.join(" ", Core.SYM2_ROW2_EN));
-        eq("sym2 row3 en", "% ৳ ~ ` | •",
-                String.join(" ", Core.SYM2_ROW3_EN));
-        ok("sym2 bn has % $ brackets",
-                contains(Core.SYM2_ROW3_BN, "%") && contains(Core.SYM2_ROW3_BN, "$")
-                        && contains(Core.SYM2_ROW3_BN, "["));
+        // v1.9 number pad (Gboard 12/34 page)
+        eq("numpad left", "+ - * /", String.join(" ", Core.NUMPAD_LEFT));
+        eq("numpad grid en", "1 2 3 %|4 5 6 ␣|7 8 9 ⌫",
+                String.join("|", java.util.Arrays.stream(Core.NUMPAD_GRID_EN)
+                        .map(r -> String.join(" ", r)).toArray(String[]::new)));
+        eq("numpad grid bn", "১ ২ ৩ %|৪ ৫ ৬ ␣|৭ ৮ ৯ ⌫",
+                String.join("|", java.util.Arrays.stream(Core.NUMPAD_GRID_BN)
+                        .map(r -> String.join(" ", r)).toArray(String[]::new)));
+        ok("alt ( brackets", contains(Core.alternatesFor("("), "[")
+                && contains(Core.alternatesFor("("), "{"));
+        ok("alt ) brackets", contains(Core.alternatesFor(")"), "]")
+                && contains(Core.alternatesFor(")"), ">"));
+        ok("alt _ extras", contains(Core.alternatesFor("_"), "~")
+                && contains(Core.alternatesFor("_"), "^"));
         ok("alt $ currency", contains(Core.alternatesFor("$"), "£")
                 && contains(Core.alternatesFor("$"), "৳"));
         ok("alt bullet marks", contains(Core.alternatesFor("•"), "©")

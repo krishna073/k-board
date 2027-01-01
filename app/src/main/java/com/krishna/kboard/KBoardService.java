@@ -354,7 +354,13 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back = new Button(this);
-        back.setText("← ফিরে যাও");
+        back.setText("←");
+        back.setTextSize(20);
+        // Arrow only (Krishna), same generous tap target as before.
+        back.setMinWidth(dp(64));
+        back.setMinimumWidth(dp(64));
+        back.setMinHeight(dp(48));
+        back.setMinimumHeight(dp(48));
         back.setOnClickListener(v -> hidePanel());
         panelTitle = new TextView(this);
         panelTitle.setText(title);
@@ -556,7 +562,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         super.onDestroy();
     }
 
-    // ---------- GIF panel (Openverse, no key; anonymous rate-limited) ----------
+    // ---------- GIF panel (GifSnap public API, no key) ----------
     // v1.6: compact panel above a visible English keyboard; key presses
     // are routed into the search box (see onChar/onDelete/onSpace/onEnter).
     @Override public void onGif() {
@@ -596,7 +602,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         panelContent.addView(bar);
         gifStatus = new TextView(this);
         gifStatus.setText("নিচের কিবোর্ডে ইংরেজিতে লিখে খুঁজো চাপো (যেমন cat, happy)। "
-                + "ইন্টারনেট লাগবে; দিনে কয়েকবারের বেশি খোঁজা নাও যেতে পারে।");
+                + "ইন্টারনেট লাগবে।");
         gifStatus.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
         gifStatus.setPadding(dp(16), dp(6), dp(16), dp(6));
         panelContent.addView(gifStatus);
@@ -689,9 +695,16 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                     for (String url : urls) addGifCell(url, grid, status);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("rate".equals(e.getMessage())
-                        ? "আজকের GIF খোঁজার সীমা শেষ (বিনামূল্যের সার্ভিস)। পরে আবার চেষ্টা করো।"
-                        : "GIF আনা যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করো।"));
+                final String msg;
+                if ("rate".equals(e.getMessage()))
+                    msg = "GIF সার্ভিস এখন ব্যস্ত (সীমা শেষ)। একটু পরে আবার চেষ্টা করো।";
+                else if (e instanceof java.net.UnknownHostException
+                        || e instanceof java.net.ConnectException
+                        || e instanceof java.net.SocketTimeoutException)
+                    msg = "ইন্টারনেট পাওয়া যাচ্ছে না। নেট চালু করে আবার চেষ্টা করো।";
+                else
+                    msg = "GIF সার্ভিস থেকে উত্তর আসেনি। আবার চেষ্টা করো।";
+                runOnUiThread(() -> status.setText(msg));
             }
         }).start();
     }

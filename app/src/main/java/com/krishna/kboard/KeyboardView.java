@@ -153,6 +153,7 @@ public class KeyboardView extends View {
         // Bengali has 6 rows (5 letter + bottom). v1.7 Gboard proportions:
         // 44dp toolbar + 6 x 47dp rows + 4dp = 330dp total (was 366dp).
         // Other layouts: 52dp rows.
+        if (symPage == 2) return dp(70.5f); // number pad: 44+4*70.5+4=330
         return dp(mode == MODE_BN && symPage == 0 ? 47 : 52);
     }
 
@@ -311,37 +312,61 @@ public class KeyboardView extends View {
     }
 
     private void buildSymbols() {
-        // Gboard symbols pages (v1.8), from Krishna's screenshot:
-        // page 1: digits / @ # $ _ & - + ( ) / / =\< * " ' : ; ! ? ⌫ /
-        //         ABC , 12/34 space . ⏎
-        // =\< or 12/34 opens page 2; ?123 or =\< there returns to
-        // page 1; ABC (কখগ in Bengali) returns to the letters.
+        // Gboard symbols page 1 (v1.8): digits / @ # $ _ & - + ( ) / /
+        // =\< * " ' : ; ! ? delete / ABC , 12/34 space . enter.
+        // Page 2 (v1.9) is Gboard's number pad: left strip + - * /,
+        // grid 1 2 3 % / 4 5 6 space-key / 7 8 9 delete, bottom
+        // ABC , !?# 0 = . enter. !?# returns to page 1, ABC (কখগ in
+        // Bengali) returns to the letters. =\< or 12/34 opens page 2.
         boolean bn = mode == MODE_BN;
+        if (symPage == 2) { buildNumberPad(bn); return; }
         rows.add(rowOf(bn ? new String[]{"১","২","৩","৪","৫","৬","৭","৮","৯","০"}
                           : new String[]{"1","2","3","4","5","6","7","8","9","0"}));
-        if (symPage == 1) {
-            rows.add(rowOf(bn ? Core.SYM1_ROW2_BN : Core.SYM1_ROW2_EN));
-            List<Key> r3 = new ArrayList<>();
-            r3.add(new Key("=\\<", A_SYM2, 1.5f));
-            for (String t : Core.SYM1_ROW3) r3.add(ch(t));
-            r3.add(new Key("⌫", A_DEL, 1.5f));
-            rows.add(r3);
-        } else {
-            rows.add(rowOf(bn ? Core.SYM2_ROW2_BN : Core.SYM2_ROW2_EN));
-            List<Key> r3 = new ArrayList<>();
-            r3.add(new Key(bn ? "?১২৩" : "?123", A_SYM2, 1.5f));
-            for (String t : (bn ? Core.SYM2_ROW3_BN : Core.SYM2_ROW3_EN)) r3.add(ch(t));
-            r3.add(new Key("⌫", A_DEL, 1.5f));
-            rows.add(r3);
-        }
+        rows.add(rowOf(bn ? Core.SYM1_ROW2_BN : Core.SYM1_ROW2_EN));
+        List<Key> r3 = new ArrayList<>();
+        r3.add(new Key("=\\<", A_SYM2, 1.5f));
+        for (String t : Core.SYM1_ROW3) r3.add(ch(t));
+        r3.add(new Key("⌫", A_DEL, 1.5f));
+        rows.add(r3);
         List<Key> bottom = new ArrayList<>();
         bottom.add(new Key(bn ? "কখগ" : "ABC", A_SYM, 1.4f));
         bottom.add(ch(","));
-        bottom.add(new Key(symPage == 1 ? "12/34" : "=\\<", A_SYM2, 1f));
+        bottom.add(new Key("12/34", A_SYM2, 1f));
         bottom.add(new Key(bn ? "বাংলা" : mode == MODE_AVRO ? "অভ্র" : "English",
                 A_SPACE, 3.6f));
         bottom.add(ch(mode == MODE_AVRO ? "।" : "."));
         bottom.add(new Key("⏎", A_ENTER, 1.4f));
+        rows.add(bottom);
+        if (getWidth() > 0) layoutKeys(getWidth());
+    }
+
+    private void buildNumberPad(boolean bn) {
+        String[][] grid = bn ? Core.NUMPAD_GRID_BN : Core.NUMPAD_GRID_EN;
+        for (int r = 0; r < 3; r++) {
+            List<Key> row = new ArrayList<>();
+            Key left = ch(Core.NUMPAD_LEFT[r]);
+            left.weight = 0.85f;
+            row.add(left);
+            for (String label : grid[r]) {
+                Key k;
+                if (label.equals("⌫")) k = new Key("⌫", A_DEL, 1.15f);
+                else if (label.equals("␣")) k = new Key("␣", A_SPACE, 1.15f);
+                else { k = ch(label); k.weight = 1.15f; }
+                row.add(k);
+            }
+            rows.add(row);
+        }
+        List<Key> bottom = new ArrayList<>();
+        Key slash = ch(Core.NUMPAD_LEFT[3]); slash.weight = 0.85f;
+        bottom.add(slash);
+        bottom.add(new Key(bn ? "কখগ" : "ABC", A_SYM, 1.25f));
+        Key comma = ch(","); comma.weight = 0.65f; bottom.add(comma);
+        bottom.add(new Key("!?#", A_SYM2, 0.9f));
+        Key zero = ch(bn ? "০" : "0"); zero.weight = 1.15f; bottom.add(zero);
+        Key eq = ch("="); eq.weight = 0.65f; bottom.add(eq);
+        Key punct = ch(bn || mode == MODE_AVRO ? "।" : ".");
+        punct.weight = 0.65f; bottom.add(punct);
+        bottom.add(new Key("⏎", A_ENTER, 1.1f));
         rows.add(bottom);
         if (getWidth() > 0) layoutKeys(getWidth());
     }

@@ -386,6 +386,15 @@ public final class Core {
         ALTS.put(">", new String[]{"≥", "»"});
         ALTS.put("-", new String[]{"–", "—", "•"});
         ALTS.put(".", new String[]{"…", "•"});
+        // v1.9: page 2 became Gboard's number pad, so the old page-2
+        // signs live on long-press of related symbols-page keys.
+        ALTS.put("(", new String[]{"[", "{", "<"});
+        ALTS.put(")", new String[]{"]", "}", ">"});
+        ALTS.put("/", new String[]{"\\", "|"});
+        ALTS.put("_", new String[]{"~", "`", "^", "°"});
+        ALTS.put("&", new String[]{"•"});
+        ALTS.put("+", new String[]{"="});
+        ALTS.put("।", new String[]{"॥", "…"});
     }
     public static String[] alternatesFor(String key) {
         String[] a = ALTS.get(key);
@@ -402,17 +411,14 @@ public final class Core {
             {"@", "#", "৳", "_", "&", "-", "+", "(", ")", "/"};
     public static final String[] SYM1_ROW3 =
             {"*", "\"", "'", ":", ";", "!", "?"};
-    // Page 2 (via =\< or the 12/34 key), English/Avro. Long-press gives
-    // the rarer signs (currency, math, ©®™✓) via alternatesFor above.
-    public static final String[] SYM2_ROW2_EN =
-            {"[", "]", "{", "}", "<", ">", "=", "\\", "^", "°"};
-    public static final String[] SYM2_ROW3_EN =
-            {"%", "৳", "~", "`", "|", "•"};
-    // Page 2, Bengali: Bengali marks first, then the rest.
-    public static final String[] SYM2_ROW2_BN =
-            {"ং", "ঃ", "ঁ", "॥", "–", "—", "…", "~", "`", "|"};
-    public static final String[] SYM2_ROW3_BN =
-            {"%", "$", "[", "]", "{", "}"};
+    // Page 2 (v1.9) is Gboard's number pad, opened by =\< or 12/34:
+    // left strip + - * /, grid 1 2 3 % / 4 5 6 space / 7 8 9 delete,
+    // bottom ABC , !?# 0 = . enter. Bengali digits mirror it.
+    public static final String[] NUMPAD_LEFT = {"+", "-", "*", "/"};
+    public static final String[][] NUMPAD_GRID_EN = {
+            {"1", "2", "3", "%"}, {"4", "5", "6", "␣"}, {"7", "8", "9", "⌫"}};
+    public static final String[][] NUMPAD_GRID_BN = {
+            {"১", "২", "৩", "%"}, {"৪", "৫", "৬", "␣"}, {"৭", "৮", "৯", "⌫"}};
 
     // ---------- Toolbar / voice / GIF (v1.5) ----------
     public static final String[] TOOLBAR =
@@ -425,9 +431,12 @@ public final class Core {
     public static String voiceLanguage(int mode) {
         return mode == 2 ? "en-US" : "bn-BD";
     }
-    /** Openverse (openly-licensed media, no API key) GIF search URL.
-     *  Anonymous use is rate-limited (about 10 searches/day/IP since
-     *  Dec 2026), so GIF search can run out for the day. */
+    /** GifSnap GIF search URL (public API, no key). v1.9 replaced
+     *  Openverse: its anonymous search quota is 10/day per IP and
+     *  1/min on shared networks, so on mobile-carrier NAT addresses
+     *  every search was throttled (HTTP 429) even when online.
+     *  GifSnap was verified live: search returns reaction GIFs and
+     *  the .gif files download directly. */
     public static String gifSearchUrl(String query) {
         String q = query == null ? "" : query.trim();
         StringBuilder enc = new StringBuilder();
@@ -438,10 +447,11 @@ public final class Core {
                 enc.append((char) c);
             else enc.append('%').append(String.format("%02X", c));
         }
-        return "https://api.openverse.org/v1/images/?q=" + enc
-                + "&extension=gif&page_size=24&mature=false";
+        return "https://gifsnap.com/api/v1/gifs/search?q=" + enc
+                + "&page=1&limit=50";
     }
-    /** Extract direct .gif URLs from an Openverse JSON response. */
+    /** Extract direct .gif URLs from a GifSnap JSON response
+     *  (data[].url; .webp entries are skipped, previews ignored). */
     public static List<String> parseGifUrls(String json) {
         List<String> out = new ArrayList<>();
         if (json == null) return out;

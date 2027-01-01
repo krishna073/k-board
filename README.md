@@ -21,10 +21,12 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
 - **Avro phonetic:** ami, kemon, bhalo, bangla type the Bengali words.
 - **English QWERTY**, offline word suggestions, emoji panel, clipboard
   (stays on the phone), Bengali digits.
-- **Symbols pages (v1.8)** match Gboard: `1-0`, `@ # $ _ & - + ( ) /`,
-  `=\< * " ' : ; ! ?`, bottom `ABC , 12/34 English .` enter; `=\<` or
-  `12/34` opens page 2 (brackets, `%`, taka sign, long-press extras).
-  Bengali symbols mirror this with Bengali digits and the taka sign.
+- **Symbols page** matches Gboard: `1-0`, `@ # $ _ & - + ( ) /`,
+  `=\< * " ' : ; ! ?`, bottom `ABC , 12/34 English .` enter.
+  `12/34` (or `=\<`) opens Gboard's **number pad** (v1.9): left strip
+  `+ - * /`, grid `1 2 3 % / 4 5 6 space / 7 8 9 delete`, bottom
+  `ABC , !?# 0 = .` enter. Bengali mirrors it with Bengali digits;
+  brackets and rarer signs are on long-press of related keys.
 - Long-press the spacebar to switch layouts; slide on the spacebar or the
   cursor key to move the cursor.
 - **Gboard-like height (v1.7):** ~330dp total including the toolbar,
@@ -38,7 +40,7 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
 Typed text **never leaves the phone**. No analytics, no trackers.
 
 Internet is used only for the settings app's update check and for GIF
-search when you open the GIF panel (the search words go to Openverse).
+search when you open the GIF panel (the search words go to GifSnap).
 Voice typing sends audio to Android's speech recognizer service (which
 may be Google's and may use the internet); K Board itself stores or
 sends no audio.

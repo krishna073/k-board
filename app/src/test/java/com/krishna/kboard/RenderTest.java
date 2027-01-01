@@ -330,14 +330,14 @@ public class RenderTest {
         svc.onDelete(); svc.onDelete(); svc.onDelete();
         assertEquals("cat", svc.gifQueryText());
 
-        // খুঁজো button builds the Openverse search request.
+        // Search button builds the GifSnap search request.
         android.widget.Button go = findButton(input, "খুঁজো");
         assertNotNull(go);
         go.performClick();
         ShadowLooper.idleMainLooper();
         assertNotNull(svc.lastGifSearchUrl);
         assertTrue(svc.lastGifSearchUrl.contains("q=cat"));
-        assertTrue(svc.lastGifSearchUrl.contains("extension=gif"));
+        assertTrue(svc.lastGifSearchUrl.contains("gifsnap.com/api/v1/gifs/search"));
         assertTrue(findText(input, "খুঁজছি"));
 
         // Enter also searches.
@@ -347,7 +347,7 @@ public class RenderTest {
         assertTrue(svc.lastGifSearchUrl.contains("q=cat"));
 
         // Back returns to the Bengali keyboard, panel gone.
-        android.widget.Button back = findButton(input, "← ফিরে যাও");
+        android.widget.Button back = findButton(input, "←");
         assertNotNull(back);
         back.performClick();
         ShadowLooper.idleMainLooper();
@@ -366,17 +366,17 @@ public class RenderTest {
         assertFalse(svc.gifModeActive());
         assertEquals(View.VISIBLE, panel.getVisibility());
         assertEquals(View.GONE, kv.getVisibility());
-        findButton(input, "← ফিরে যাও").performClick();
+        findButton(input, "←").performClick();
         assertEquals(View.VISIBLE, kv.getVisibility());
         svc.onClipboard();
         ShadowLooper.idleMainLooper();
         assertEquals(View.VISIBLE, panel.getVisibility());
-        findButton(input, "← ফিরে যাও").performClick();
+        findButton(input, "←").performClick();
         svc.onMenu();
         ShadowLooper.idleMainLooper();
         assertEquals(View.VISIBLE, panel.getVisibility());
         assertTrue(findText(input, "বাংলা লেআউট"));
-        findButton(input, "← ফিরে যাও").performClick();
+        findButton(input, "←").performClick();
         assertEquals(View.VISIBLE, kv.getVisibility());
         assertEquals(KeyboardView.MODE_BN, kv.getMode());
     }
@@ -420,22 +420,34 @@ public class RenderTest {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
         long t = 4000;
-        // Tap =\< (row 3 first key, y = 44 + 2*52 + 26) -> page 2.
+        // Tap =\< (row 3 first key, y = 44 + 2*52 + 26) -> number pad.
         tapKey(kv, 30, 174, t);
         assertEquals(2, kv.debugSymPage());
         assertEquals(Arrays.asList(
-                "1 2 3 4 5 6 7 8 9 0",
-                "[ ] { } < > = \\ ^ °",
-                "?123 % ৳ ~ ` | • ⌫",
-                "ABC , =\\< English . ⏎"), kv.debugRowLabels());
+                "+ 1 2 3 %",
+                "- 4 5 6 ␣",
+                "* 7 8 9 ⌫",
+                "/ ABC , !?# 0 = . ⏎"), kv.debugRowLabels());
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        // Number pad keeps the 330dp total height.
+        assertEquals(330, Math.round(kv.getMeasuredHeight() / d));
         renderView(kv, 412, "kboard-symbols2.png");
-        // Tap ?123 -> back to page 1; tap 12/34 (bottom) -> page 2 again.
-        tapKey(kv, 30, 174, t + 200);
+        // Tap !?# (bottom row) -> back to symbols page 1.
+        tapKey(kv, 183, 290, t + 200);
         assertEquals(1, kv.debugSymPage());
+        // Tap 12/34 (bottom) -> number pad again.
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
         tapKey(kv, 118, 226, t + 400);
         assertEquals(2, kv.debugSymPage());
-        // Tap ABC (bottom first key) -> back to letters.
-        tapKey(kv, 28, 226, t + 600);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        // Tap ABC (bottom row) -> back to letters.
+        tapKey(kv, 84, 290, t + 600);
         assertEquals(0, kv.debugSymPage());
 
         // Bengali symbols mirror the structure with Bengali digits + ৳.
@@ -447,7 +459,11 @@ public class RenderTest {
                 "=\\< * \" ' : ; ! ? ⌫",
                 "কখগ , 12/34 বাংলা . ⏎"), kv.debugRowLabels());
         kv.debugShowSymbols(2);
-        assertEquals("কখগ , =\\< বাংলা . ⏎", kv.debugRowLabels().get(3));
+        assertEquals(Arrays.asList(
+                "+ ১ ২ ৩ %",
+                "- ৪ ৫ ৬ ␣",
+                "* ৭ ৮ ৯ ⌫",
+                "/ কখগ , !?# ০ = । ⏎"), kv.debugRowLabels());
     }
 
     @Test public void avroThroughServiceBufferLogic() {
