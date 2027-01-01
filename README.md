@@ -67,6 +67,20 @@ no trackers.
   tap a card to paste, long-press for Pin/Delete, the pencil
   toggles delete marks, and pinned clips survive clearing recent
   history. A small "Paste latest copy" pill stays on top.
+- **Emoji Kitchen + tidier English (v2.8):** the emoji panel gains
+  an **Emoji Kitchen** button — pick two of 24 emojis and Google's
+  published mix loads as a sticker you can send (283 of the 300
+  pairs mix; the rest say "This pair does not mix"). Mixes are
+  cached on the phone, so a repeated pair is instant. The English
+  and Avro layouts are rebuilt Gboard-style: small number hints on
+  the top row (long-press for the digit), inset second row, wide
+  shift (filled arrow) and backspace, lowercase by default with
+  shift for capitals, no extra globe key, wide spacebar and a
+  round accent-coloured enter key. English/Avro boards are a
+  little taller (354dp) with airy gaps; Bengali stays 330dp, and
+  panels match the layout height so nothing jumps. The suggestion
+  strip now keeps the grid icon on the left and a mic in a circle
+  on the right, with three suggestions between them, like Gboard.
 - **Privacy settings (v2.7):** Settings → Privacy has a
   **Learn from typing** toggle (off stops new learning; words
   already learned stay until deleted) and **Delete learned words
@@ -95,8 +109,8 @@ no trackers.
   accidental presses.
 - Long-press the spacebar to switch layouts; slide on the spacebar or the
   cursor key to move the cursor.
-- **Gboard-like height (v1.7):** ~330dp total including the toolbar,
-  Medium letters (~23sp).
+- **Gboard-like height:** Bengali 330dp total including the
+  toolbar; English/Avro 354dp with taller, airier rows (v2.8).
 - **Key borders (v2.0):** Gboard-style toggle in settings and the
   menu. ON = rounded box per key with gaps (default), OFF = flat
   letters on the background.
@@ -111,13 +125,20 @@ Typed text **never leaves the phone**. No analytics, no trackers.
 Learned words and word pairs (v2.5) are kept in the app's private
 storage on the phone only.
 
-Internet is used only for the settings app's update check and for GIF
-search when you open the GIF panel (the search words go to GifSnap).
+Internet is used only for the settings app's update check, for GIF
+search when you open the GIF panel (the search words go to GifSnap),
+and for Emoji Kitchen sticker images, which load from Google's
+image servers (www.gstatic.com) only when you pick a pair. The pair
+table — which pairs Google has published — comes from the
+MIT-licensed catalogue at
+[MattFor/emoji-mixer](https://github.com/MattFor/emoji-mixer);
+see `tools/build-emoji-kitchen.py`.
 Voice typing sends audio to Android's speech recognizer service (which
 may be Google's and may use the internet); K Board itself stores or
 sends no audio.
 
-Permissions: `VIBRATE`, `INTERNET` (update check + GIF search),
+Permissions: `VIBRATE`, `INTERNET` (update check + GIF search +
+Emoji Kitchen images),
 `REQUEST_INSTALL_PACKAGES` (install the downloaded update),
 `RECORD_AUDIO` (voice typing, asked at first use).
 
@@ -133,7 +154,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 2.6 17` → `~/workspace/your_files/KBoard-2.6.apk`
+- Build: `./build-manual.sh 2.8 19` → `~/workspace/your_files/KBoard-2.8.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

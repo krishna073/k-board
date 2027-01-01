@@ -675,7 +675,10 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
      *  no typing needed inside them). */
     private void showPanel() {
         exitGifMode();
-        setPanelHeight(330);
+        // Panel matches the current layout's keyboard height
+        // (Bengali 330dp, English/Avro 354dp) so it does not jump.
+        setPanelHeight(keyboard != null
+                ? keyboard.totalHeightDp() : 330);
         if (panel != null) panel.setVisibility(View.VISIBLE);
         if (keyboard != null) keyboard.setVisibility(View.GONE);
     }
@@ -752,6 +755,22 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         panelContent.removeAllViews();
         panelContent.setBackgroundColor(theme().bg);
         panelHeader("Emoji");
+        // Emoji Kitchen entry (v2.8): mix two emojis into a sticker.
+        LinearLayout kitchenRow = new LinearLayout(this);
+        kitchenRow.setGravity(Gravity.CENTER);
+        kitchenRow.setPadding(0, dp(4), 0, dp(8));
+        Button kitchenBtn = new Button(this);
+        kitchenBtn.setText("Emoji Kitchen");
+        kitchenBtn.setTextSize(15);
+        stylePanelButton(kitchenBtn, true);
+        kitchenBtn.setBackground(rounded(theme().accentSoft,
+                theme().accent, 999));
+        kitchenBtn.setMinHeight(dp(42));
+        kitchenBtn.setMinimumHeight(dp(42));
+        kitchenBtn.setOnClickListener(v -> onEmojiKitchen());
+        kitchenRow.addView(kitchenBtn,
+                new LinearLayout.LayoutParams(dp(220), dp(42)));
+        panelContent.addView(kitchenRow);
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(8);
         for (String e : EMOJIS) {
@@ -772,6 +791,331 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         }
         panelContent.addView(grid);
         showPanel();
+    }
+
+    // ---------- Emoji Kitchen (v2.8) ----------
+    // Pick two of 24 emojis; Google's published mix (if any) loads
+    // from gstatic and can be sent as a PNG sticker. Pair table and
+    // URLs live in Core (283 of 300 pairs mix). Images are cached
+    // in memory and on disk so a repeated pair is instant.
+    private int kitchenFirst = 0;
+    private int kitchenSecond = 1;
+    private int kitchenState = 0; // 0 pick, 1 loading, 2 loaded, 3 no mix, 4 error
+    private String kitchenStatusText = "";
+    private byte[] kitchenBytes;
+    private android.graphics.Bitmap kitchenBitmap;
+    private int kitchenToken = 0;
+    private final java.util.Map<String, byte[]> kitchenCache =
+            new java.util.HashMap<>();
+    boolean kitchenFetchEnabled = true; // tests disable network
+    String lastKitchenUrl;              // for tests
+
+    void onEmojiKitchen() {
+        if (panelContent == null) return;
+        refreshKitchen();
+        loadKitchenPair();
+    }
+    int kitchenFirstIndex() { return kitchenFirst; }
+    int kitchenSecondIndex() { return kitchenSecond; }
+    String kitchenStatus() { return kitchenStatusText; }
+    boolean kitchenSendReady() {
+        return kitchenState == 2 && kitchenBytes != null;
+    }
+
+    /** Tap a grid emoji: fills the pair, oldest pick drops off.
+     *  Tapping the same emoji twice mixes it with itself. */
+    void selectKitchen(int idx) {
+        kitchenFirst = kitchenSecond;
+        kitchenSecond = idx;
+        refreshKitchen();
+        loadKitchenPair();
+    }
+
+    private void refreshKitchen() {
+        if (panelContent == null) return;
+        Core.Theme t = theme();
+        panelContent.removeAllViews();
+        panelContent.setBackgroundColor(t.bg);
+        panelContent.setPadding(dp(10), dp(2), dp(10), dp(6));
+        panelHeader("Emoji Kitchen");
+
+        // Preview card: mixed sticker in a ring, chosen pair below.
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setBackground(rounded(t.card, t.cardStroke, 20));
+        card.setPadding(dp(8), dp(4), dp(8), dp(4));
+        android.widget.FrameLayout ring = new android.widget.FrameLayout(this);
+        ring.setBackground(rounded(t.accentSoft, t.accent, 999));
+        android.widget.ImageView preview = new android.widget.ImageView(this);
+        preview.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        if (kitchenBitmap != null) preview.setImageBitmap(kitchenBitmap);
+        android.widget.FrameLayout.LayoutParams plp =
+                new android.widget.FrameLayout.LayoutParams(dp(46), dp(46));
+        plp.gravity = Gravity.CENTER;
+        ring.addView(preview, plp);
+        if (kitchenBitmap == null) {
+            TextView placeholder = new TextView(this);
+            placeholder.setText(Core.KITCHEN_EMOJIS[kitchenFirst]
+                    + Core.KITCHEN_EMOJIS[kitchenSecond]);
+            placeholder.setTextSize(20);
+            placeholder.setGravity(Gravity.CENTER);
+            android.widget.FrameLayout.LayoutParams tlp =
+                    new android.widget.FrameLayout.LayoutParams(-1, -1);
+            tlp.gravity = Gravity.CENTER;
+            ring.addView(placeholder, tlp);
+        }
+        if (kitchenState == 1) {
+            android.widget.ProgressBar spin =
+                    new android.widget.ProgressBar(this);
+            android.widget.FrameLayout.LayoutParams slp =
+                    new android.widget.FrameLayout.LayoutParams(dp(28), dp(28));
+            slp.gravity = Gravity.CENTER;
+            ring.addView(spin, slp);
+        }
+        card.addView(ring, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setGravity(Gravity.CENTER);
+        chips.setPadding(0, dp(3), 0, 0);
+        chips.addView(kitchenChip(Core.KITCHEN_EMOJIS[kitchenFirst]));
+        TextView plus = new TextView(this);
+        plus.setText("+");
+        plus.setTextSize(17);
+        plus.setTextColor(t.accent);
+        plus.setPadding(dp(12), 0, dp(12), 0);
+        chips.addView(plus);
+        chips.addView(kitchenChip(Core.KITCHEN_EMOJIS[kitchenSecond]));
+        card.addView(chips);
+        if (!kitchenStatusText.isEmpty()) {
+            TextView status = new TextView(this);
+            status.setText(kitchenStatusText);
+            status.setTextSize(13);
+            status.setTextColor(t.sub);
+            status.setGravity(Gravity.CENTER);
+            status.setPadding(dp(8), dp(3), dp(8), 0);
+            card.addView(status);
+        }
+        panelContent.addView(card,
+                new LinearLayout.LayoutParams(-1, -2));
+
+        TextView label = new TextView(this);
+        label.setText("Pick two emojis");
+        label.setTextSize(13);
+        label.setTextColor(t.sub);
+        label.setPadding(dp(4), dp(4), 0, 0);
+        panelContent.addView(label);
+
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(8);
+        grid.setBackground(rounded(t.card, t.cardStroke, 16));
+        grid.setPadding(dp(4), dp(2), dp(4), dp(2));
+        for (int i = 0; i < Core.KITCHEN_EMOJIS.length; i++) {
+            final int idx = i;
+            TextView cell = new TextView(this);
+            cell.setText(Core.KITCHEN_EMOJIS[i]);
+            cell.setTextSize(19);
+            cell.setGravity(Gravity.CENTER);
+            cell.setPadding(0, dp(1), 0, dp(1));
+            if (i == kitchenFirst || i == kitchenSecond)
+                cell.setBackground(rounded(t.accentSoft, t.accent, 999));
+            cell.setOnClickListener(v -> selectKitchen(idx));
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = 0; lp.height = -2;
+            lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+            grid.addView(cell, lp);
+        }
+        panelContent.addView(grid);
+
+        Button send = new Button(this);
+        send.setText("Send");
+        send.setTextSize(17);
+        send.setAllCaps(false);
+        send.setTextColor(kitchenSendReady() ? t.bg : t.sub);
+        send.setBackground(rounded(
+                kitchenSendReady() ? t.accent : t.card,
+                kitchenSendReady() ? t.accent : t.cardStroke, 999));
+        send.setStateListAnimator(null);
+        send.setEnabled(kitchenSendReady());
+        send.setOnClickListener(v -> sendKitchen());
+        LinearLayout.LayoutParams sendLp =
+                new LinearLayout.LayoutParams(-1, dp(40));
+        sendLp.topMargin = dp(5);
+        panelContent.addView(send, sendLp);
+
+        TextView note = new TextView(this);
+        note.setText("Not every pair mixes. "
+                + "Mixed stickers load from the internet.");
+        note.setTextSize(10);
+        note.setTextColor(t.sub);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(0, dp(3), 0, 0);
+        panelContent.addView(note);
+        showPanel();
+    }
+
+    private TextView kitchenChip(String emoji) {
+        Core.Theme t = theme();
+        TextView chip = new TextView(this);
+        chip.setText(emoji);
+        chip.setTextSize(17);
+        chip.setGravity(Gravity.CENTER);
+        chip.setBackground(rounded(t.bg, t.accent, 999));
+        chip.setPadding(dp(14), dp(1), dp(14), dp(1));
+        return chip;
+    }
+
+    private java.io.File kitchenCacheFile(int i, int j) {
+        java.io.File dir = new java.io.File(getCacheDir(), "kitchen-cache");
+        if (!dir.exists()) dir.mkdirs();
+        return new java.io.File(dir,
+                Math.min(i, j) + "_" + Math.max(i, j) + ".png");
+    }
+
+    private void loadKitchenPair() {
+        final int i = kitchenFirst, j = kitchenSecond;
+        final String url = Core.kitchenUrl(i, j);
+        lastKitchenUrl = url;
+        kitchenBytes = null;
+        kitchenBitmap = null;
+        if (url == null) {
+            kitchenState = 3;
+            kitchenStatusText = "This pair does not mix. Try another two.";
+            refreshKitchen();
+            return;
+        }
+        byte[] cached = kitchenCache.get(url);
+        if (cached == null) {
+            try {
+                java.io.File f = kitchenCacheFile(i, j);
+                if (f.exists() && f.length() > 0) {
+                    java.io.FileInputStream fis =
+                            new java.io.FileInputStream(f);
+                    java.io.ByteArrayOutputStream bos =
+                            new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = fis.read(buf)) != -1) bos.write(buf, 0, n);
+                    fis.close();
+                    cached = bos.toByteArray();
+                    kitchenCache.put(url, cached);
+                }
+            } catch (Exception ignored) {}
+        }
+        if (cached != null) {
+            kitchenPreviewLoaded(cached);
+            return;
+        }
+        kitchenState = 1;
+        kitchenStatusText = "Loading…";
+        refreshKitchen();
+        if (!kitchenFetchEnabled) return; // tests: no network
+        final int token = ++kitchenToken;
+        new Thread(() -> {
+            try {
+                byte[] bytes = httpBytes(url);
+                kitchenCache.put(url, bytes);
+                try {
+                    java.io.FileOutputStream fos =
+                            new java.io.FileOutputStream(
+                                    kitchenCacheFile(i, j));
+                    fos.write(bytes); fos.close();
+                } catch (Exception ignored) {}
+                runOnUiThread(() -> {
+                    if (token == kitchenToken
+                            && i == kitchenFirst && j == kitchenSecond)
+                        kitchenPreviewLoaded(bytes);
+                });
+            } catch (Exception e) {
+                final boolean noNet =
+                        e instanceof java.net.UnknownHostException
+                        || e instanceof java.net.ConnectException
+                        || e instanceof java.net.SocketTimeoutException;
+                runOnUiThread(() -> {
+                    if (token != kitchenToken) return;
+                    kitchenState = 4;
+                    kitchenStatusText = noNet
+                            ? "No internet. Turn on data or Wi-Fi "
+                                    + "and try again."
+                            : "Could not load this mix. Try again.";
+                    refreshKitchen();
+                });
+            }
+        }).start();
+    }
+
+    /** A mix image arrived (network, cache, or test injection). */
+    void kitchenPreviewLoaded(byte[] bytes) {
+        kitchenBytes = bytes;
+        kitchenBitmap = android.graphics.BitmapFactory
+                .decodeByteArray(bytes, 0, bytes.length);
+        kitchenState = 2;
+        kitchenStatusText = "";
+        refreshKitchen();
+    }
+
+    /** Send the loaded sticker: insert as PNG where the editor
+     *  accepts it, otherwise the Android share sheet (like GIF). */
+    boolean sendKitchen() {
+        if (!kitchenSendReady()) return false;
+        try {
+            java.io.File dest = ApkProvider.kitchenFile(this);
+            java.io.FileOutputStream fos =
+                    new java.io.FileOutputStream(dest);
+            fos.write(kitchenBytes); fos.close();
+        } catch (Exception e) {
+            toast("Could not send the sticker.");
+            return false;
+        }
+        boolean inserted = false;
+        try {
+            InputConnection c = ic();
+            EditorInfo info = getCurrentInputEditorInfo();
+            if (c != null && info != null
+                    && android.os.Build.VERSION.SDK_INT >= 25
+                    && info.contentMimeTypes != null) {
+                for (String mime : info.contentMimeTypes) {
+                    if (mime != null && (mime.equals("image/png")
+                            || mime.equals("image/*"))) {
+                        android.view.inputmethod.InputContentInfo content =
+                                new android.view.inputmethod.InputContentInfo(
+                                        ApkProvider.kitchenUri(),
+                                        new android.content.ClipDescription(
+                                                "Emoji Kitchen",
+                                                new String[]{"image/png"}),
+                                        null);
+                        inserted = c.commitContent(content,
+                                InputConnection
+                                    .INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                                null);
+                        break;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        if (inserted) {
+            hidePanel();
+            return true;
+        }
+        try {
+            android.content.Intent share = new android.content.Intent(
+                    android.content.Intent.ACTION_SEND);
+            share.setType("image/png");
+            share.putExtra(android.content.Intent.EXTRA_STREAM,
+                    ApkProvider.kitchenUri());
+            share.addFlags(
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            android.content.Intent chooser =
+                    android.content.Intent.createChooser(
+                            share, "Send sticker");
+            chooser.addFlags(
+                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(chooser);
+            return true;
+        } catch (Exception e) {
+            toast("Could not send the sticker.");
+            return false;
+        }
     }
 
     // v2.7 clipboard panel state: edit mode shows delete marks;

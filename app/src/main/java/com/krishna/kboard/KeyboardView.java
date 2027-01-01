@@ -176,6 +176,15 @@ public class KeyboardView extends View {
         }
         return out;
     }
+    /** For tests: small hint labels (number hints) of one row. */
+    public String debugRowSubs(int row) {
+        StringBuilder sb = new StringBuilder();
+        if (row < rows.size()) for (Key k : rows.get(row)) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(k.sub == null ? "-" : k.sub);
+        }
+        return sb.toString();
+    }
     /** For tests: labels drawn dim/grey, space-joined (v2.2 demo). */
     public String debugDimLabels() {
         StringBuilder sb = new StringBuilder();
@@ -192,12 +201,20 @@ public class KeyboardView extends View {
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
     private float stripH() { return searchMode ? 0 : dp(44); }
+    /** Total keyboard height in dp (v2.8): Bengali 330, English
+     *  and Avro a little taller at 354 — Krishna found the English
+     *  board too short next to Gboard; taller rows with gaps match
+     *  its proportions. Panels use the same height per layout so
+     *  opening one does not make the keyboard jump. */
+    public int totalHeightDp() { return mode == MODE_BN ? 330 : 354; }
     private float rowH() {
-        // Bengali has 6 rows (5 letter + bottom). v1.7 Gboard proportions:
-        // 44dp toolbar + 6 x 47dp rows + 4dp = 330dp total (was 366dp).
-        // Other layouts: 52dp rows.
-        if (symPage == 2) return dp(70.5f); // number pad: 44+4*70.5+4=330
-        return dp(mode == MODE_BN && symPage == 0 ? 47 : 52);
+        // Bengali letters: 44dp toolbar + 6 x 47dp rows + 4 = 330.
+        // Bengali symbols/number pad: 4 x 70.5 = 330 total.
+        // English/Avro (letters, symbols, number pad):
+        // 4 x 76.5 + 44 + 4 = 354 total.
+        if (mode == MODE_BN)
+            return dp(symPage == 0 ? 47 : 70.5f);
+        return dp(76.5f);
     }
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
@@ -238,6 +255,12 @@ public class KeyboardView extends View {
             }
             return;
         }
+        // Gboard gaps (v2.8): English/Avro keys sit inside their
+        // cells with clear space between rows; Bengali letters keep
+        // the approved tight demo spacing.
+        boolean spacious = !(mode == MODE_BN && symPage == 0);
+        float hIn = dp(spacious ? 2.5f : 1.5f);
+        float vIn = dp(spacious ? 6f : 1.5f);
         for (List<Key> row : rows) {
             float total = 0;
             for (Key k : row) total += k.weight;
@@ -245,7 +268,7 @@ public class KeyboardView extends View {
             float avail = w - 2 * margin;
             for (Key k : row) {
                 float kw = avail * k.weight / total;
-                k.rect.set(x + dp(1.5f), y + dp(1.5f), x + kw - dp(1.5f), y + rowH() - dp(1.5f));
+                k.rect.set(x + hIn, y + vIn, x + kw - hIn, y + rowH() - vIn);
                 x += kw;
             }
             y += rowH();
@@ -272,8 +295,9 @@ public class KeyboardView extends View {
         r.add(new Key(symLabel, A_SYM, 1.4f));
         r.add(ch(","));
         r.add(new Key("☺\uFE0E", A_EMOJI, 1f));
-        if (!cursorKey) r.add(new Key("◎", A_GLOBE, 1f));
-        r.add(new Key(spaceLabel, A_SPACE, 3.6f));
+        // No extra globe key (v2.8, Gboard bottom row): layout
+        // switching stays on spacebar long-press and the menu.
+        r.add(new Key(spaceLabel, A_SPACE, cursorKey ? 3.6f : 4.25f));
         if (cursorKey) r.add(new Key("◂┆▸", A_CURSOR, 1f));
         r.add(ch(punct));
         r.add(new Key("←", A_ENTER, 1.4f));
@@ -343,7 +367,17 @@ public class KeyboardView extends View {
             rows.add(bottomRow("?১২৩", "বাংলা", "।", true));
         } else {
             boolean up = shifted || capsLock;
-            rows.add(letterRow("qwertyuiop", up));
+            List<Key> topRow = letterRow("qwertyuiop", up);
+            String digits = "1234567890";
+            for (int i = 0; i < topRow.size(); i++) {
+                Key k = topRow.get(i);
+                k.sub = String.valueOf(digits.charAt(i));
+                String[] alts = new String[k.alts.length + 1];
+                alts[0] = k.sub;
+                System.arraycopy(k.alts, 0, alts, 1, k.alts.length);
+                k.alts = alts;
+            }
+            rows.add(topRow);
             List<Key> r2 = letterRow("asdfghjkl", up);
             r2.add(0, spacer()); r2.add(spacer());
             rows.add(r2);
@@ -587,6 +621,34 @@ public class KeyboardView extends View {
             p.setStrokeCap(Paint.Cap.ROUND);
             canvas.drawLine(cx - 2 * u, cy - 4 * u, cx + 6 * u, cy + 4 * u, p);
             canvas.drawLine(cx + 6 * u, cy - 4 * u, cx - 2 * u, cy + 4 * u, p);
+        } else if (k.action == A_ENTER) {
+            // Return arrow like Gboard: shaft + arrowhead, round caps.
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.6f * u);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            android.graphics.Path enter = new android.graphics.Path();
+            enter.moveTo(cx + 12 * u, cy);
+            enter.lineTo(cx - 11 * u, cy);
+            enter.moveTo(cx - 4 * u, cy - 7 * u);
+            enter.lineTo(cx - 11 * u, cy);
+            enter.lineTo(cx - 4 * u, cy + 7 * u);
+            canvas.drawPath(enter, p);
+        } else if (k.action == A_SHIFT) {
+            // Filled up arrow like Gboard; caps lock adds a bar.
+            p.setStyle(Paint.Style.FILL);
+            android.graphics.Path arrow = new android.graphics.Path();
+            arrow.moveTo(cx, cy - 13 * u);
+            arrow.lineTo(cx + 11 * u, cy - 2 * u);
+            arrow.lineTo(cx + 5 * u, cy - 2 * u);
+            arrow.lineTo(cx + 5 * u, cy + 10 * u);
+            arrow.lineTo(cx - 5 * u, cy + 10 * u);
+            arrow.lineTo(cx - 5 * u, cy - 2 * u);
+            arrow.lineTo(cx - 11 * u, cy - 2 * u);
+            arrow.close();
+            canvas.drawPath(arrow, p);
+            if (capsLock)
+                canvas.drawRoundRect(new RectF(cx - 8 * u, cy + 13 * u,
+                        cx + 8 * u, cy + 16 * u), 1.5f * u, 1.5f * u, p);
         } else if (k.action == A_CURSOR) {
             p.setStyle(Paint.Style.FILL);
             android.graphics.Path left = new android.graphics.Path();
@@ -631,10 +693,17 @@ public class KeyboardView extends View {
                         stripH() / 2, textColor);
             }
         } else {
+            // Suggestion strip (v2.8, like Gboard): grid icon left,
+            // three suggestions in the middle, mic in a circle right
+            // — voice typing stays one tap away while typing, the
+            // strip no longer fills the whole row with words.
             float menuW = dp(52);
+            float micW = dp(52);
             textPaint.setColor(textColor);
             drawToolbarIcon(canvas, 0, menuW / 2, stripH() / 2, textColor);
-            float stripW = getWidth() - menuW;
+            drawToolbarIcon(canvas, 6, getWidth() - micW / 2,
+                    stripH() / 2, textColor);
+            float stripW = getWidth() - menuW - micW;
             for (int i = 0; i < 3; i++) {
                 float cx = menuW + stripW * (i + 0.5f) / 3f;
                 if (i < suggestions.size()) {
@@ -689,15 +758,24 @@ public class KeyboardView extends View {
                 boolean active = (k.action == A_SHIFT && (shifted || capsLock));
                 boolean bottomPill = k.action == A_SPACE || k.action == A_SYM
                         || k.action == A_ENTER;
+                // English/Avro letters (v2.8, Gboard): shift and
+                // backspace match the letter keys, ?123 sits darker,
+                // enter is a round accent pill.
+                boolean enLetters = mode != MODE_BN && symPage == 0;
+                boolean accentEnter = enLetters && k.action == A_ENTER;
                 if (keyBorders || bottomPill || k == pressed || active) {
                     keyPaint.setStyle(Paint.Style.FILL);
                     keyPaint.setColor(k == pressed ? theme.pressed
-                            : active ? theme.accent
+                            : active || accentEnter ? theme.accent
+                            : enLetters && k.action == A_SYM
+                                    ? theme.accentSoft
+                            : enLetters ? keyColor
                             : special ? specialColor : keyColor);
                     // Demo: ?১২৩/ABC and enter are round pills,
                     // other keys have lightly rounded corners.
                     float radius = (k.action == A_SYM || k.action == A_ENTER)
-                            ? k.rect.height() / 2 : dp(7);
+                            ? Math.min(k.rect.width(), k.rect.height()) / 2
+                            : dp(7);
                     canvas.drawRoundRect(k.rect, radius, radius, keyPaint);
                     if (keyBorders && k != pressed && !active) {
                         keyPaint.setStyle(Paint.Style.STROKE);
@@ -707,10 +785,22 @@ public class KeyboardView extends View {
                         keyPaint.setStyle(Paint.Style.FILL);
                     }
                 }
-                int labelColor = active ? (theme.dark && theme.accent != 0xFFE5252A ? 0xFF111111 : 0xFFFFFFFF)
+                textPaint.setTypeface(enLetters && k.action == A_CHAR
+                        ? Typeface.DEFAULT
+                        : android.os.Build.VERSION.SDK_INT >= 28
+                                ? Typeface.create(Typeface.DEFAULT, 500, false)
+                                : Typeface.create("sans-serif-medium",
+                                        Typeface.NORMAL));
+                int labelColor = accentEnter
+                        ? ("midnight_gold".equals(theme.id)
+                                ? 0xFF1A1405 : 0xFFFFFFFF)
+                        : active ? (theme.dark && theme.accent != 0xFFE5252A ? 0xFF111111 : 0xFFFFFFFF)
                         : k.dim ? dimColor : textColor;
+                if (enLetters && k.action == A_SPACE) labelColor = dimColor;
                 textPaint.setColor(labelColor);
-                if (k.action == A_DEL || k.action == A_CURSOR) {
+                if (k.action == A_DEL || k.action == A_CURSOR
+                        || (enLetters && (k.action == A_SHIFT
+                                || k.action == A_ENTER))) {
                     drawKeyIcon(canvas, k, labelColor);
                 } else {
                     // v2.2 demo size: Medium letters ~23dp; wide
@@ -718,15 +808,20 @@ public class KeyboardView extends View {
                     // fit-shrink if needed so nothing clips. The
                     // dotted-circle signs (◌ং ◌্) draw a touch larger
                     // so the circle reads clearly like Gboard.
-                    float base = k.label.length() > 3 ? dp(17)
-                            : k.label.startsWith("◌") ? dp(26) : dp(23);
+                    float base = enLetters && k.action == A_SPACE ? dp(14)
+                            : enLetters && k.action == A_EMOJI ? dp(28)
+                            : enLetters && k.action == A_SYM ? dp(19)
+                            : k.label.length() > 3 ? dp(17)
+                            : k.label.startsWith("◌") ? dp(26)
+                            : enLetters ? dp(24) : dp(23);
                     drawFitted(canvas, k.label, k.rect.centerX(), k.rect.centerY(),
                             k.rect.width() - dp(4), base);
                 }
                 if (k.sub != null) {
                     subPaint.setColor(subColor);
-                    subPaint.setTextSize(dp(11));
-                    canvas.drawText(k.sub, k.rect.right - dp(9), k.rect.top + dp(13), subPaint);
+                    subPaint.setTextSize(dp(10.5f));
+                    canvas.drawText(k.sub, k.rect.right - dp(7.5f),
+                            k.rect.top + dp(12), subPaint);
                 }
             }
         }
@@ -845,9 +940,15 @@ public class KeyboardView extends View {
                         }
                     } else if (x < dp(52)) {
                         toolbarForced = true; invalidate();
+                    } else if (x >= getWidth() - dp(52)) {
+                        // Mic at the right end of the suggestion
+                        // strip (v2.8): voice typing, same as the
+                        // toolbar mic.
+                        if (listener != null) listener.onVoice();
                     } else {
                         karState.reset(); rebuild();
-                        int idx = (int) ((x - dp(52)) / ((getWidth() - dp(52)) / 3f));
+                        int idx = (int) ((x - dp(52))
+                                / ((getWidth() - dp(104)) / 3f));
                         if (idx >= 0 && idx < suggestions.size() && listener != null)
                             listener.onSuggestion(suggestions.get(idx));
                     }

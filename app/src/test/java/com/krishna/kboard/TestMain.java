@@ -552,6 +552,27 @@ public class TestMain {
         ok("alt caret math", contains(Core.alternatesFor("^"), "√")
                 && contains(Core.alternatesFor("^"), "π"));
 
+        // Emoji Kitchen (v2.8): 24 grid emojis, 283 of 300 pairs
+        // mix, exact gstatic URLs, order does not matter.
+        ok("kitchen grid 24", Core.KITCHEN_EMOJIS.length == 24);
+        ok("kitchen mixable 283", Core.kitchenMixablePairs() == 283);
+        eq("kitchen grin+heart url",
+                "https://www.gstatic.com/android/keyboard/emojikitchen/"
+                + "20250130/u2764-ufe0f/u2764-ufe0f_u1f600.png",
+                Core.kitchenUrl(0, 1));
+        eq("kitchen url order-free", Core.kitchenUrl(0, 1),
+                Core.kitchenUrl(1, 0));
+        ok("kitchen fire+fire mixes", Core.kitchenUrl(2, 2) != null);
+        ok("kitchen heart+cake no mix", Core.kitchenUrl(1, 17) == null);
+        ok("kitchen thumbs self no mix", Core.kitchenUrl(12, 12) == null);
+        ok("kitchen out of range", Core.kitchenUrl(0, 24) == null
+                && Core.kitchenUrl(-1, 0) == null);
+        int mixCount = 0;
+        for (int i = 0; i < 24; i++)
+            for (int j = i; j < 24; j++)
+                if (Core.kitchenUrl(i, j) != null) mixCount++;
+        ok("kitchen pair recount", mixCount == 283);
+
         System.out.println("JVM harness: " + pass + " passed, " + fail + " failed"
                 + " (bn words=" + Words.BENGALI.length
                 + ", en words=" + Words.ENGLISH.length + ")");

@@ -34,10 +34,21 @@ public class ApkProvider extends ContentProvider {
     public static Uri gifUri() {
         return Uri.parse("content://" + AUTHORITY + "/" + GIF_NAME);
     }
+
+    public static final String KITCHEN_NAME = "emoji-kitchen.png";
+    public static File kitchenFile(android.content.Context ctx) {
+        File dir = new File(ctx.getCacheDir(), "kitchen");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, KITCHEN_NAME);
+    }
+    public static Uri kitchenUri() {
+        return Uri.parse("content://" + AUTHORITY + "/" + KITCHEN_NAME);
+    }
     private File fileFor(Uri uri) {
         String name = uri.getLastPathSegment();
         if (FILE_NAME.equals(name)) return updateFile(getContext());
         if (GIF_NAME.equals(name)) return gifFile(getContext());
+        if (KITCHEN_NAME.equals(name)) return kitchenFile(getContext());
         return null;
     }
 
@@ -52,8 +63,10 @@ public class ApkProvider extends ContentProvider {
     }
 
     @Override public String getType(Uri uri) {
-        return GIF_NAME.equals(uri.getLastPathSegment())
-                ? "image/gif" : "application/vnd.android.package-archive";
+        String name = uri.getLastPathSegment();
+        if (GIF_NAME.equals(name)) return "image/gif";
+        if (KITCHEN_NAME.equals(name)) return "image/png";
+        return "application/vnd.android.package-archive";
     }
 
     @Override

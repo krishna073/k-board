@@ -316,9 +316,9 @@ public class RenderTest {
         input.layout(0, 0, w, input.getMeasuredHeight());
         float kbTopDp = kv.getTop() / d;
         long t = 3000;
-        tapKey(kv, 164, kbTopDp + 130, t);        // c (row ⇧ z x c)
-        tapKey(kv, 44, kbTopDp + 78, t + 200);    // a (row a s d…)
-        tapKey(kv, 185, kbTopDp + 26, t + 400);   // t (row q w e r t)
+        tapKey(kv, 164, kbTopDp + 191, t);        // c (row ⇧ z x c)
+        tapKey(kv, 44, kbTopDp + 115, t + 200);   // a (row a s d…)
+        tapKey(kv, 185, kbTopDp + 38, t + 400);   // t (row q w e r t)
         assertEquals("cat", svc.gifQueryText());
         assertTrue("search box shows typed query", findText(input, "cat▏"));
         renderView(input, 412, "kboard-gif.png");
@@ -424,8 +424,8 @@ public class RenderTest {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
         long t = 4000;
-        // Tap =\< (row 3 first key, y = 44 + 2*52 + 26) -> number pad.
-        tapKey(kv, 30, 174, t);
+        // Tap =\< (row 3 first key, y = 44 + 2*76.5 + 38) -> number pad.
+        tapKey(kv, 30, 235, t);
         assertEquals(2, kv.debugSymPage());
         assertEquals(Arrays.asList(
                 "1 2 3 %",
@@ -435,23 +435,23 @@ public class RenderTest {
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
-        // Number pad keeps the 330dp total height.
-        assertEquals(330, Math.round(kv.getMeasuredHeight() / d));
+        // English number pad keeps the 354dp English height.
+        assertEquals(354, Math.round(kv.getMeasuredHeight() / d));
         renderView(kv, 412, "kboard-symbols2.png");
         // Tap !?# (bottom row) -> back to symbols page 1.
-        tapKey(kv, 148, 290, t + 200);
+        tapKey(kv, 148, 312, t + 200);
         assertEquals(1, kv.debugSymPage());
         // Tap 12/34 (bottom) -> number pad again.
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
-        tapKey(kv, 118, 226, t + 400);
+        tapKey(kv, 118, 312, t + 400);
         assertEquals(2, kv.debugSymPage());
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
         // Tap ABC (bottom row) -> back to letters.
-        tapKey(kv, 44, 290, t + 600);
+        tapKey(kv, 44, 312, t + 600);
         assertEquals(0, kv.debugSymPage());
 
         // Bengali symbols mirror the structure with Bengali digits + ৳.
@@ -1279,5 +1279,238 @@ public class RenderTest {
                 n += countText(g.getChildAt(i), exact);
         }
         return n;
+    }
+
+    /** v2.8: Emoji Kitchen panel + mic at the right end of the
+     *  suggestion strip (Gboard layout Krishna asked for). */
+    @Test public void emojiKitchenAndStripMic() throws Exception {
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().putString("theme", "dark_glass_teal")
+                .putBoolean("dark", true).apply();
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        svc.kitchenFetchEnabled = false;
+
+        // Emoji panel -> Emoji Kitchen entry button.
+        svc.onEmoji();
+        ShadowLooper.idleMainLooper();
+        android.widget.Button entry = findButton(input, "Emoji Kitchen");
+        assertNotNull("kitchen entry in emoji panel", entry);
+        entry.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(findText(input, "Pick two emojis"));
+        assertTrue(findText(input,
+                "Not every pair mixes. Mixed stickers load "
+                + "from the internet."));
+        assertEquals(0, svc.kitchenFirstIndex());
+        assertEquals(1, svc.kitchenSecondIndex());
+        assertEquals(Core.kitchenUrl(0, 1), svc.lastKitchenUrl);
+        assertEquals("Loading\u2026", svc.kitchenStatus());
+        android.widget.Button send = findButton(input, "Send");
+        assertNotNull(send);
+        assertFalse("send disabled while loading", send.isEnabled());
+
+        // A real downloaded mix, when present, for the render;
+        // otherwise a generated placeholder PNG.
+        byte[] png = null;
+        java.io.File real = new java.io.File("/tmp/ek-0-1.png");
+        if (real.exists()) {
+            png = new byte[(int) real.length()];
+            java.io.FileInputStream fis = new java.io.FileInputStream(real);
+            int off = 0, n;
+            while ((n = fis.read(png, off, png.length - off)) > 0) off += n;
+            fis.close();
+        } else {
+            Bitmap b = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            c.drawColor(0xFFFFC93C);
+            java.io.ByteArrayOutputStream bos =
+                    new java.io.ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.PNG, 100, bos);
+            png = bos.toByteArray();
+        }
+        svc.kitchenPreviewLoaded(png);
+        ShadowLooper.idleMainLooper();
+        assertTrue("send ready after load", svc.kitchenSendReady());
+        send = findButton(input, "Send");
+        assertTrue(send.isEnabled());
+        renderView(input, 412, "kboard-kitchen-teal.png");
+
+        // Heart + cake never mixes: clear message, send off.
+        svc.selectKitchen(17);
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, svc.kitchenFirstIndex());
+        assertEquals(17, svc.kitchenSecondIndex());
+        assertNull(svc.lastKitchenUrl);
+        assertTrue(svc.kitchenStatus().contains("does not mix"));
+        assertFalse(findButton(input, "Send").isEnabled());
+        renderView(input, 412, "kboard-kitchen-nomix.png");
+
+        // Cake + grin mixes again; inject and send via share sheet
+        // (no editor in the test, so commitContent cannot apply).
+        svc.selectKitchen(0);
+        ShadowLooper.idleMainLooper();
+        assertNotNull(svc.lastKitchenUrl);
+        svc.kitchenPreviewLoaded(png);
+        ShadowLooper.idleMainLooper();
+        findButton(input, "Send").performClick();
+        ShadowLooper.idleMainLooper();
+        java.io.File sent = ApkProvider.kitchenFile(svc);
+        assertTrue("sticker file written", sent.exists()
+                && sent.length() == png.length);
+        android.content.Intent started =
+                org.robolectric.Shadows.shadowOf(svc)
+                        .getNextStartedActivity();
+        assertNotNull("share sheet started", started);
+        prefs.edit().remove("theme").apply();
+
+        // Suggestion strip: grid left, words middle, mic right.
+        KeyboardView kv = new KeyboardView(
+                RuntimeEnvironment.getApplication());
+        kv.setTheme(Core.THEMES[1]);
+        kv.setMode(KeyboardView.MODE_BN);
+        final List<String> events = new ArrayList<>();
+        kv.setListener(new KeyboardView.Listener() {
+            public void onChar(String t) {}
+            public void onDelete() {}
+            public void onSpace() {}
+            public void onEnter() {}
+            public void onGlobe() {}
+            public void onEmoji() {}
+            public void onClipboard() {}
+            public void onMenu() {}
+            public void onGif() {}
+            public void onSettings() {}
+            public void onVoice() { events.add("voice"); }
+            public void onSuggestion(String w) { events.add("sug:" + w); }
+            public void onReplace(String o, String n) {}
+            public void onCursorMove(int d) {}
+            public void onPressFeedback() {}
+            public void onEditAction(String a) {}
+        });
+        kv.setSuggestions(Arrays.asList("কেমন", "আছেন", "ভালো"));
+        renderView(kv, 412, "kboard-strip-mic.png");
+        int w = kv.getWidth();
+        // Mic tap at the right end of the strip.
+        kv.onTouchEvent(MotionEvent.obtain(0, 0,
+                MotionEvent.ACTION_DOWN, w - 78, 66, 0));
+        assertEquals(Arrays.asList("voice"), events);
+        // Middle suggestion still tappable.
+        kv.onTouchEvent(MotionEvent.obtain(0, 0,
+                MotionEvent.ACTION_DOWN, w / 2, 66, 0));
+        assertEquals("sug:আছেন", events.get(1));
+        // Grid icon at the left still opens the toolbar.
+        kv.onTouchEvent(MotionEvent.obtain(0, 0,
+                MotionEvent.ACTION_DOWN, 78, 66, 0));
+        assertTrue("toolbar forced by grid tap", kv.toolbarVisible());
+    }
+
+    /** v2.8: English/Avro layout tidied like Gboard — number hints
+     *  on the top row (long-press gives the digit), inset second
+     *  row, wide shift/backspace, lowercase by default, no extra
+     *  globe key, accent enter, taller 354dp board (Bengali stays
+     *  330dp) and panels matching the layout height. */
+    @Test public void englishLayoutGboardStyle() throws Exception {
+        KeyboardView kv = new KeyboardView(
+                RuntimeEnvironment.getApplication());
+        kv.setTheme(Core.THEMES[1]); // Dark Glass Teal, like the shot
+        kv.setMode(KeyboardView.MODE_EN);
+        final List<String> typed = new ArrayList<>();
+        kv.setListener(new KeyboardView.Listener() {
+            public void onChar(String t) { typed.add(t); }
+            public void onDelete() {}
+            public void onSpace() { typed.add(" "); }
+            public void onEnter() { typed.add("ENTER"); }
+            public void onGlobe() {}
+            public void onEmoji() {}
+            public void onClipboard() {}
+            public void onMenu() {}
+            public void onGif() {}
+            public void onSettings() {}
+            public void onVoice() {}
+            public void onSuggestion(String w) {}
+            public void onReplace(String o, String n) {}
+            public void onCursorMove(int d) {}
+            public void onPressFeedback() {}
+            public void onEditAction(String a) { typed.add(a); }
+        });
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        assertEquals("English height 354dp", 354,
+                Math.round(kv.getMeasuredHeight() / d));
+        assertEquals(Arrays.asList(
+                "q w e r t y u i o p",
+                "a s d f g h j k l ",
+                "⇧ z x c v b n m ⌫",
+                "?123 , ☺\uFE0E English . ←"), kv.debugRowLabels());
+        assertEquals("number hints", "1 2 3 4 5 6 7 8 9 0",
+                kv.debugRowSubs(0));
+        kv.setSuggestions(new ArrayList<String>()); // toolbar, like Gboard shot
+        renderView(kv, 412, "kboard-english-teal.png");
+
+        // Long-press q gives 1.
+        long t = 9000;
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t,
+                MotionEvent.ACTION_DOWN, 26 * d, 82 * d, 0));
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+        assertEquals("1", kv.debugPopupSelected());
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 500,
+                MotionEvent.ACTION_UP, 26 * d, 82 * d, 0));
+        assertEquals(Arrays.asList("1"), typed);
+
+        // Shift tap: uppercase labels, typing gives capital.
+        tapKey(kv, 36, 235, t + 1000);
+        assertEquals("Q W E R T Y U I O P",
+                kv.debugRowLabels().get(0));
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        kv.setSuggestions(Arrays.asList("Hello", "Hi", "Hey"));
+        renderView(kv, 412, "kboard-english-shift.png");
+
+        // Avro: same tidy board and height, অভ্র space label.
+        kv.setMode(KeyboardView.MODE_AVRO);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        assertEquals("Avro height 354dp", 354,
+                Math.round(kv.getMeasuredHeight() / d));
+        assertEquals("?123 , ☺\uFE0E অভ্র । ←",
+                kv.debugRowLabels().get(3));
+        assertEquals("1 2 3 4 5 6 7 8 9 0", kv.debugRowSubs(0));
+        kv.setSuggestions(new ArrayList<String>());
+        renderView(kv, 412, "kboard-avro-teal.png");
+
+        // Bengali height unchanged, and panels match layout height.
+        kv.setMode(KeyboardView.MODE_BN);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        assertEquals("Bengali height 330dp", 330,
+                Math.round(kv.getMeasuredHeight() / d));
+
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().putInt("layout", KeyboardView.MODE_EN).apply();
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        svc.onEmoji();
+        ShadowLooper.idleMainLooper();
+        View panel = ((ViewGroup) input).getChildAt(0);
+        assertEquals("panel height matches English board", 354,
+                Math.round(panel.getLayoutParams().height / d));
+        prefs.edit().putInt("layout", KeyboardView.MODE_BN).apply();
+        KBoardService svc2 = Robolectric.buildService(KBoardService.class).create().get();
+        View input2 = svc2.onCreateInputView();
+        svc2.onEmoji();
+        ShadowLooper.idleMainLooper();
+        View panel2 = ((ViewGroup) input2).getChildAt(0);
+        assertEquals("panel height matches Bengali board", 330,
+                Math.round(panel2.getLayoutParams().height / d));
     }
 }
