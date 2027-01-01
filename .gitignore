@@ -1,0 +1,11 @@
+# Signing keys and passwords: NEVER publish
+signing/
+*.keystore
+pass.txt
+# Build outputs
+.build/
+*.apk
+local.properties
+# Sync metadata
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*

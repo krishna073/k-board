@@ -1,0 +1,546 @@
+package com.krishna.kboard;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.MotionEvent;
+import android.view.View;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Custom-drawn keyboard: suggestion strip + keys, long-press alternates,
+ *  delete repeat, spacebar swipe cursor + long-press layout switch. */
+public class KeyboardView extends View {
+    public static final int MODE_BN = 0, MODE_AVRO = 1, MODE_EN = 2;
+
+    public interface Listener {
+        void onChar(String text);
+        void onDelete();
+        void onSpace();
+        void onEnter();
+        void onGlobe();
+        void onEmoji();
+        void onClipboard();
+        void onSuggestion(String word);
+        void onReplace(String oldText, String newText);
+        void onCursorMove(int dir);
+        void onPressFeedback();
+    }
+
+    static final int A_CHAR = 0, A_SHIFT = 1, A_DEL = 2, A_SPACE = 3, A_ENTER = 4,
+            A_SYM = 5, A_GLOBE = 6, A_EMOJI = 7, A_CURSOR = 8;
+
+    static class Key {
+        String label, output, sub;
+        int action = A_CHAR;
+        float weight = 1f;
+        String[] alts = new String[0];
+        boolean karForm = false;
+        RectF rect = new RectF();
+        Key(String label) { this.label = label; this.output = label; }
+        Key(String label, int action, float weight) {
+            this.label = label; this.output = label; this.action = action; this.weight = weight;
+        }
+    }
+
+    private Listener listener;
+    private int mode = MODE_BN;
+    private boolean symbols = false;
+    private boolean shifted = false, capsLock = false;
+    private final Core.BnKarState karState = new Core.BnKarState();
+    private boolean dark = true;
+    private List<List<Key>> rows = new ArrayList<>();
+    private List<String> suggestions = new ArrayList<>();
+    private Key pressed;
+    private String[] popupAlts;
+    private int popupIndex = -1;
+    private RectF popupRect;
+    private float downX, downY, lastSpaceX;
+    private boolean longFired, spaceSwiped;
+    private long lastShiftTap;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private final Paint bg = new Paint(), keyPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
+            textPaint = new Paint(Paint.ANTI_ALIAS_FLAG), subPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
+            accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    public KeyboardView(Context c) {
+        super(c);
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        subPaint.setTextAlign(Paint.Align.CENTER);
+        rebuild();
+    }
+
+    public void setListener(Listener l) { listener = l; }
+    public int getMode() { return mode; }
+    public void setDark(boolean d) { dark = d; invalidate(); }
+
+    public void setMode(int m) {
+        mode = m; symbols = false; shifted = false; capsLock = false; karState.reset();
+        rebuild(); requestLayout(); invalidate();
+    }
+    public void setSuggestions(List<String> s) {
+        suggestions = s == null ? new ArrayList<>() : s;
+        invalidate();
+    }
+
+    /** For tests/screenshots: show kar row for a base consonant. */
+    public void debugShowKarRow(String base) {
+        karState.reset(); karState.onTyped(base); rebuild(); invalidate();
+    }
+    public String debugKarBase() { return karState.base(); }
+
+    private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
+    private float stripH() { return dp(46); }
+    private float rowH() {
+        // Bengali has 6 rows (5 letter + bottom): shorter keys, same total.
+        return dp(mode == MODE_BN && !symbols ? 47 : 56);
+    }
+
+    @Override protected void onMeasure(int wSpec, int hSpec) {
+        int w = MeasureSpec.getSize(wSpec);
+        int h = (int) (stripH() + rows.size() * rowH() + dp(6));
+        setMeasuredDimension(w, h);
+        layoutKeys(w);
+    }
+
+    private void layoutKeys(int w) {
+        float y = stripH();
+        for (List<Key> row : rows) {
+            float total = 0;
+            for (Key k : row) total += k.weight;
+            float x = dp(3);
+            float avail = w - dp(6);
+            for (Key k : row) {
+                float kw = avail * k.weight / total;
+                k.rect.set(x, y + dp(3), x + kw - dp(5), y + rowH() - dp(3));
+                x += kw;
+            }
+            y += rowH();
+        }
+    }
+
+    // ---------- layout construction ----------
+    private Key ch(String label) {
+        Key k = new Key(label);
+        k.alts = Core.alternatesFor(label);
+        return k;
+    }
+    private List<Key> rowOf(String... labels) {
+        List<Key> r = new ArrayList<>();
+        for (String s : labels) r.add(ch(s));
+        return r;
+    }
+    private List<Key> bottomRow(String symLabel, String spaceLabel, String punct) {
+        return bottomRow(symLabel, spaceLabel, punct, false);
+    }
+    private List<Key> bottomRow(String symLabel, String spaceLabel, String punct,
+                                boolean cursorKey) {
+        List<Key> r = new ArrayList<>();
+        r.add(new Key(symLabel, A_SYM, 1.4f));
+        r.add(ch(","));
+        r.add(new Key("😊", A_EMOJI, 1f));
+        if (!cursorKey) r.add(new Key("🌐", A_GLOBE, 1f));
+        r.add(new Key(spaceLabel, A_SPACE, 3.6f));
+        if (cursorKey) r.add(new Key("⇤⇥", A_CURSOR, 1f));
+        r.add(ch(punct));
+        r.add(new Key("⏎", A_ENTER, 1.4f));
+        return r;
+    }
+
+    private void rebuild() {
+        rows = new ArrayList<>();
+        if (symbols) { buildSymbols(); return; }
+        if (mode == MODE_BN) {
+            // Top row: vowels, or the just-typed consonant's kar forms.
+            List<Key> top = new ArrayList<>();
+            String[] topLabels = karState.topRow();
+            for (int i = 0; i < topLabels.length; i++) {
+                Key k = ch(topLabels[i]);
+                if (karState.karActive()) {
+                    k.karForm = true;
+                    if (i == 0) {
+                        // Long-press base: conjuncts + hasanta.
+                        String[] alts = Core.alternatesFor(karState.base());
+                        String[] withHasanta = new String[alts.length + 1];
+                        System.arraycopy(alts, 0, withHasanta, 0, alts.length);
+                        withHasanta[alts.length] = "্";
+                        k.alts = withHasanta;
+                    } else if (i == 4) {
+                        k.alts = new String[]{Core.karRiForm(karState.base())}; // কৃ
+                    } else {
+                        k.alts = new String[0];
+                    }
+                }
+                top.add(k);
+            }
+            rows.add(top);
+            rows.add(rowOf("ক","খ","গ","ঘ","ঙ","চ","ছ","জ","ঝ","ঞ"));
+            rows.add(rowOf("ট","ঠ","ড","ঢ","ণ","ত","থ","দ","ধ","ন"));
+            rows.add(rowOf("প","ফ","ব","ভ","ম","য","র","ল","শ","ষ"));
+            List<Key> r5 = rowOf("স","হ","ড়","ঢ়","য়","ৎ","ং","ঃ","ক্ষ");
+            r5.add(new Key("⌫", A_DEL, 1f));
+            rows.add(r5);
+            rows.add(bottomRow("?১২৩", "বাংলা", "।", true));
+        } else {
+            boolean up = shifted || capsLock;
+            rows.add(letterRow("qwertyuiop", up));
+            List<Key> r2 = letterRow("asdfghjkl", up);
+            r2.add(0, spacer()); r2.add(spacer());
+            rows.add(r2);
+            List<Key> r3 = new ArrayList<>();
+            r3.add(new Key(capsLock ? "⇪" : "⇧", A_SHIFT, 1.5f));
+            r3.addAll(letterRow("zxcvbnm", up));
+            r3.add(new Key("⌫", A_DEL, 1.5f));
+            rows.add(r3);
+            rows.add(bottomRow("?123", mode == MODE_AVRO ? "অভ্র" : "English",
+                    mode == MODE_AVRO ? "।" : "."));
+        }
+        if (getWidth() > 0) layoutKeys(getWidth());
+    }
+    private Key spacer() { Key k = new Key(""); k.weight = 0.5f; k.action = -1; return k; }
+    private List<Key> letterRow(String letters, boolean up) {
+        List<Key> r = new ArrayList<>();
+        for (char c : letters.toCharArray()) {
+            String s = String.valueOf(up ? Character.toUpperCase(c) : c);
+            Key k = new Key(s);
+            if (mode == MODE_AVRO && !up) {
+                // Long-press hints for aspirates etc.
+                switch (c) {
+                    case 'k': k.alts = new String[]{"খ", "ক্ষ"}; break;
+                    case 'g': k.alts = new String[]{"ঘ", "জ্ঞ"}; break;
+                    case 'c': k.alts = new String[]{"ছ"}; break;
+                    case 'j': k.alts = new String[]{"ঝ"}; break;
+                    case 't': k.alts = new String[]{"থ", "ট", "ঠ"}; break;
+                    case 'd': k.alts = new String[]{"ধ", "ড", "ঢ", "ড়"}; break;
+                    case 'n': k.alts = new String[]{"ণ", "ং"}; break;
+                    case 'p': k.alts = new String[]{"ফ"}; break;
+                    case 'b': k.alts = new String[]{"ভ"}; break;
+                    case 's': k.alts = new String[]{"শ", "ষ"}; break;
+                    case 'r': k.alts = new String[]{"ড়", "ৃ"}; break;
+                    case 'a': k.alts = new String[]{"আ", "া"}; break;
+                    case 'i': k.alts = new String[]{"ই", "ি", "ঈ", "ী"}; break;
+                    case 'u': k.alts = new String[]{"উ", "ু", "ঊ", "ূ"}; break;
+                    case 'e': k.alts = new String[]{"এ", "ে", "ঐ", "ৈ"}; break;
+                    case 'o': k.alts = new String[]{"অ", "ও", "ো", "ঔ", "ৌ"}; break;
+                    case 'y': k.alts = new String[]{"য়", "য"}; break;
+                    case 'z': k.alts = new String[]{"য"}; break;
+                    default: break;
+                }
+            }
+            r.add(k);
+        }
+        return r;
+    }
+
+    private void buildSymbols() {
+        boolean bn = mode != MODE_EN;
+        rows.add(rowOf(bn ? new String[]{"১","২","৩","৪","৫","৬","৭","৮","৯","০"}
+                          : new String[]{"1","2","3","4","5","6","7","8","9","0"}));
+        rows.add(rowOf("@","#","৳","%","&","-","+","(",")","/"));
+        List<Key> r3 = new ArrayList<>();
+        r3.add(new Key("=/<", A_SYM, 1.4f));
+        for (String s : new String[]{"*","\"","'",":",";","!","?"}) r3.add(ch(s));
+        r3.add(new Key("⌫", A_DEL, 1.4f));
+        rows.add(r3);
+        if (bn) rows.add(rowOf("ং","ঃ","ঁ","্","।","॥","–","—","…","~"));
+        else rows.add(rowOf("[","]","{","}","<",">","=","_","|","~"));
+        List<Key> bottom = new ArrayList<>();
+        bottom.add(new Key(mode == MODE_BN ? "বাংলা" : "ABC", A_SYM, 1.4f));
+        bottom.add(ch(","));
+        bottom.add(new Key("😊", A_EMOJI, 1f));
+        if (mode != MODE_BN) bottom.add(new Key("🌐", A_GLOBE, 1f));
+        bottom.add(new Key(mode == MODE_BN ? "বাংলা" : mode == MODE_AVRO ? "অভ্র" : "English",
+                A_SPACE, 3.6f));
+        if (mode == MODE_BN) bottom.add(new Key("⇤⇥", A_CURSOR, 1f));
+        bottom.add(ch(bn ? "।" : "."));
+        bottom.add(new Key("⏎", A_ENTER, 1.4f));
+        rows.add(bottom);
+        if (getWidth() > 0) layoutKeys(getWidth());
+    }
+
+    // ---------- drawing ----------
+    @Override protected void onDraw(Canvas canvas) {
+        int bgColor = dark ? 0xFF0A0A0A : 0xFFF2F2F2;
+        int keyColor = dark ? 0xFF1C1C1C : 0xFFFFFFFF;
+        int specialColor = dark ? 0xFF262626 : 0xFFDDDDDD;
+        int textColor = dark ? 0xFFEEEEEE : 0xFF111111;
+        int subColor = dark ? 0xFF888888 : 0xFF777777;
+        bg.setColor(bgColor);
+        canvas.drawRect(0, 0, getWidth(), getHeight(), bg);
+
+        // Suggestion strip
+        float stripW = getWidth() - dp(52);
+        textPaint.setColor(textColor);
+        textPaint.setTextSize(dp(16));
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        float baseY = stripH() / 2 - (fm.ascent + fm.descent) / 2;
+        for (int i = 0; i < 3; i++) {
+            float cx = stripW * (i + 0.5f) / 3f;
+            if (i < suggestions.size()) {
+                if (i == 0) textPaint.setColor(0xFFE5252A); else textPaint.setColor(textColor);
+                canvas.drawText(suggestions.get(i), cx, baseY, textPaint);
+            }
+            if (i > 0) {
+                subPaint.setColor(subColor);
+                canvas.drawRect(stripW * i / 3f, dp(10), stripW * i / 3f + 1, stripH() - dp(10), subPaint);
+            }
+        }
+        textPaint.setColor(textColor);
+        canvas.drawText("📋", getWidth() - dp(26), baseY, textPaint);
+
+        // Keys
+        for (List<Key> row : rows) {
+            for (Key k : row) {
+                if (k.action == -1) continue;
+                boolean special = k.action != A_CHAR;
+                boolean active = (k.action == A_SHIFT && (shifted || capsLock));
+                keyPaint.setColor(k == pressed ? (dark ? 0xFF3A3A3A : 0xFFCCCCCC)
+                        : active ? 0xFFE5252A
+                        : k.action == A_ENTER ? 0xFFE5252A
+                        : special ? specialColor : keyColor);
+                canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
+                textPaint.setColor(k.action == A_ENTER || active ? 0xFFFFFFFF : textColor);
+                textPaint.setTextSize(k.label.length() > 3 ? dp(13) : dp(17));
+                Paint.FontMetrics kfm = textPaint.getFontMetrics();
+                float ky = k.rect.centerY() - (kfm.ascent + kfm.descent) / 2;
+                canvas.drawText(k.label, k.rect.centerX(), ky, textPaint);
+                if (k.sub != null) {
+                    subPaint.setColor(subColor);
+                    subPaint.setTextSize(dp(10));
+                    canvas.drawText(k.sub, k.rect.right - dp(9), k.rect.top + dp(13), subPaint);
+                }
+            }
+        }
+        // Press preview bubble
+        if (pressed != null && pressed.action == A_CHAR && popupAlts == null) {
+            float bw = Math.max(dp(52), pressed.rect.width());
+            float bh = dp(58);
+            float bx = Math.min(Math.max(pressed.rect.centerX() - bw / 2, dp(2)), getWidth() - bw - dp(2));
+            float by = Math.max(dp(2), pressed.rect.top - bh - dp(4));
+            keyPaint.setColor(dark ? 0xFF2E2E2E : 0xFFFFFFFF);
+            canvas.drawRoundRect(new RectF(bx, by, bx + bw, by + bh), dp(10), dp(10), keyPaint);
+            accentPaint.setColor(0xFFE5252A);
+            canvas.drawCircle(bx + bw / 2, by + bh - dp(7), dp(3), accentPaint);
+            textPaint.setColor(textColor);
+            textPaint.setTextSize(dp(26));
+            Paint.FontMetrics pfm = textPaint.getFontMetrics();
+            canvas.drawText(pressed.label, bx + bw / 2,
+                    by + bh / 2 - (pfm.ascent + pfm.descent) / 2 - dp(3), textPaint);
+        }
+        // Long-press alternates popup
+        if (popupAlts != null && popupRect != null) {
+            keyPaint.setColor(dark ? 0xFF2E2E2E : 0xFFFFFFFF);
+            canvas.drawRoundRect(popupRect, dp(10), dp(10), keyPaint);
+            float cell = popupRect.width() / popupAlts.length;
+            for (int i = 0; i < popupAlts.length; i++) {
+                float cx = popupRect.left + cell * (i + 0.5f);
+                if (i == popupIndex) {
+                    accentPaint.setColor(0xFFE5252A);
+                    canvas.drawRoundRect(new RectF(popupRect.left + cell * i + dp(3),
+                            popupRect.top + dp(3), popupRect.left + cell * (i + 1) - dp(3),
+                            popupRect.bottom - dp(3)), dp(8), dp(8), accentPaint);
+                }
+                textPaint.setColor(i == popupIndex ? 0xFFFFFFFF : textColor);
+                textPaint.setTextSize(dp(18));
+                Paint.FontMetrics afm = textPaint.getFontMetrics();
+                canvas.drawText(popupAlts[i], cx,
+                        popupRect.centerY() - (afm.ascent + afm.descent) / 2, textPaint);
+            }
+        }
+    }
+
+    // ---------- touch ----------
+    private Key keyAt(float x, float y) {
+        for (List<Key> row : rows)
+            for (Key k : row)
+                if (k.action != -1 && k.rect.contains(x, y)) return k;
+        return null;
+    }
+
+    private final Runnable deleteRepeat = new Runnable() {
+        @Override public void run() {
+            if (pressed != null && pressed.action == A_DEL) {
+                if (listener != null) listener.onDelete();
+                handler.postDelayed(this, 55);
+            }
+        }
+    };
+
+    private final Runnable longPressRunnable = () -> {
+        if (pressed == null) return;
+        longFired = true;
+        if (pressed.action == A_DEL) {
+            karState.reset(); rebuild();
+            handler.post(deleteRepeat);
+        } else if (pressed.action == A_SPACE) {
+            if (listener != null) listener.onGlobe();
+        } else if (pressed.action == A_CURSOR) {
+            karState.reset(); rebuild();
+            if (listener != null) listener.onCursorMove(1);
+        } else if (pressed.alts.length > 0) {
+            popupAlts = pressed.alts;
+            float cell = dp(48);
+            float w = cell * popupAlts.length;
+            float x = Math.min(Math.max(pressed.rect.centerX() - w / 2, dp(2)), getWidth() - w - dp(2));
+            float y = Math.max(dp(2), pressed.rect.top - dp(58));
+            popupRect = new RectF(x, y, x + w, y + dp(52));
+            popupIndex = popupAlts.length / 2;
+            if (listener != null) listener.onPressFeedback();
+            invalidate();
+        }
+    };
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        float x = e.getX(), y = e.getY();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                downX = x; downY = y; lastSpaceX = x;
+                longFired = false; spaceSwiped = false;
+                if (y < stripH()) {
+                    karState.reset(); rebuild();
+                    if (listener != null) listener.onPressFeedback();
+                    if (x > getWidth() - dp(52)) {
+                        if (listener != null) listener.onClipboard();
+                    } else {
+                        int idx = (int) (x / ((getWidth() - dp(52)) / 3f));
+                        if (idx >= 0 && idx < suggestions.size() && listener != null)
+                            listener.onSuggestion(suggestions.get(idx));
+                    }
+                    return true;
+                }
+                pressed = keyAt(x, y);
+                if (pressed != null) {
+                    if (listener != null) listener.onPressFeedback();
+                    handler.postDelayed(longPressRunnable, 380);
+                }
+                invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (popupAlts != null && popupRect != null) {
+                    float cell = popupRect.width() / popupAlts.length;
+                    int idx = (int) ((x - popupRect.left) / cell);
+                    popupIndex = Math.max(0, Math.min(popupAlts.length - 1, idx));
+                    invalidate();
+                } else if (pressed != null && (pressed.action == A_SPACE
+                        || pressed.action == A_CURSOR) && !longFired) {
+                    float dx = x - lastSpaceX;
+                    if (Math.abs(dx) > dp(22)) {
+                        spaceSwiped = true;
+                        karState.reset(); rebuild();
+                        handler.removeCallbacks(longPressRunnable);
+                        if (listener != null) listener.onCursorMove(dx > 0 ? 1 : -1);
+                        lastSpaceX = x;
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL: {
+                handler.removeCallbacks(longPressRunnable);
+                handler.removeCallbacks(deleteRepeat);
+                boolean cancelled = e.getActionMasked() == MotionEvent.ACTION_CANCEL;
+                if (!cancelled && pressed != null) {
+                    if (popupAlts != null && popupIndex >= 0) {
+                        handleAlt(popupAlts[popupIndex]);
+                    } else if (!longFired && !spaceSwiped) {
+                        handleTap(pressed);
+                    }
+                }
+                pressed = null; popupAlts = null; popupRect = null; popupIndex = -1;
+                invalidate();
+                return true;
+            }
+            default:
+                return super.onTouchEvent(e);
+        }
+    }
+
+    /** Long-press alternate chosen. */
+    private void handleAlt(String alt) {
+        if (listener == null) return;
+        if (mode == MODE_BN && !symbols) {
+            if (alt.equals("্")) {
+                listener.onChar(alt);
+                karState.onHasanta();
+            } else if (pressed != null && pressed.karForm && karState.karActive()) {
+                // e.g. কৃ from long-press কু, or ক্ষ from long-press ক (kar row)
+                listener.onReplace(karState.base(), alt);
+                karState.onReplaced(alt);
+            } else {
+                listener.onChar(alt);
+                karState.onTyped(alt);
+            }
+            rebuild(); requestLayout();
+        } else {
+            listener.onChar(alt);
+            if (mode != MODE_BN && shifted && !capsLock) { shifted = false; rebuild(); }
+        }
+    }
+
+    private void handleTap(Key k) {
+        if (listener == null) return;
+        switch (k.action) {
+            case A_CHAR:
+                if (mode == MODE_BN && !symbols && k.karForm && karState.karActive()) {
+                    if (!k.output.equals(karState.base()))
+                        listener.onReplace(karState.base(), k.output);
+                    karState.reset();
+                    rebuild(); requestLayout();
+                } else {
+                    listener.onChar(k.output);
+                    if (mode == MODE_BN && !symbols) {
+                        karState.onTyped(k.output);
+                        rebuild(); requestLayout();
+                    } else if (mode != MODE_BN && shifted && !capsLock) {
+                        shifted = false; rebuild();
+                    }
+                }
+                break;
+            case A_SHIFT:
+                if (mode != MODE_BN) {
+                    long now = System.currentTimeMillis();
+                    if (capsLock) { capsLock = false; shifted = false; }
+                    else if (now - lastShiftTap < 350 && shifted) { capsLock = true; }
+                    else shifted = !shifted;
+                    lastShiftTap = now;
+                    rebuild(); requestLayout();
+                }
+                break;
+            case A_DEL:
+                listener.onDelete();
+                karState.reset(); rebuild(); requestLayout();
+                break;
+            case A_SPACE:
+                karState.reset(); rebuild(); requestLayout();
+                listener.onSpace();
+                break;
+            case A_ENTER:
+                karState.reset(); rebuild(); requestLayout();
+                listener.onEnter();
+                break;
+            case A_SYM:
+                karState.reset();
+                symbols = !symbols; rebuild(); requestLayout();
+                break;
+            case A_GLOBE:
+                karState.reset();
+                listener.onGlobe();
+                break;
+            case A_EMOJI:
+                karState.reset(); rebuild();
+                listener.onEmoji();
+                break;
+            case A_CURSOR:
+                karState.reset(); rebuild(); requestLayout();
+                listener.onCursorMove(-1);
+                break;
+            default: break;
+        }
+        invalidate();
+    }
+}
