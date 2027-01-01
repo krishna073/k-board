@@ -924,6 +924,109 @@ public class RenderTest {
                 contextActions.contains(android.R.id.selectAll));
     }
 
+
+    /** v2.6: autocorrect in the real service — space fixes a clear
+     *  typo, strip shows fixed + original, immediate backspace
+     *  undoes (and the word is learned, so it stays next time),
+     *  tapping the original reverts, toggle off disables, and
+     *  punctuation finishes a word the same way. */
+    @Test public void autocorrectFlow() throws Exception {
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        KeyboardView kv = (KeyboardView) ((ViewGroup) input).getChildAt(1);
+        final StringBuilder text = new StringBuilder();
+        svc.testConnection = (android.view.inputmethod.InputConnection)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class[]{android.view.inputmethod.InputConnection.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "commitText":
+                            text.append(String.valueOf(args[0]));
+                            return true;
+                        case "getTextBeforeCursor": {
+                            int n = (Integer) args[0];
+                            int from = Math.max(0, text.length() - n);
+                            return text.substring(from);
+                        }
+                        case "deleteSurroundingText": {
+                            int n = (Integer) args[0];
+                            text.setLength(Math.max(0, text.length() - n));
+                            return true;
+                        }
+                        case "getSelectedText": return null;
+                        default:
+                            Class<?> r = method.getReturnType();
+                            if (r == boolean.class) return false;
+                            if (r == int.class) return 0;
+                            return null;
+                    }
+                });
+
+        // Space fixes কেমোন -> কেমন; strip shows fixed + original.
+        text.append("কেমোন");
+        svc.onSpace();
+        ShadowLooper.idleMainLooper();
+        assertEquals("space autocorrects", "কেমন ", text.toString());
+        assertEquals("strip fixed first", "কেমন",
+                kv.getSuggestions().get(0));
+        assertEquals("strip original second", "কেমোন",
+                kv.getSuggestions().get(1));
+        renderView(input, 412, "kboard-autocorrect.png");
+
+        // Immediate backspace undoes the correction.
+        svc.onDelete();
+        ShadowLooper.idleMainLooper();
+        assertEquals("backspace undoes correction", "কেমোন",
+                text.toString());
+
+        // The undone word was learned: space no longer changes it.
+        svc.onSpace();
+        ShadowLooper.idleMainLooper();
+        assertEquals("learned word stays", "কেমোন ", text.toString());
+
+        // Tapping the original in the strip reverts.
+        text.setLength(0);
+        text.append("বন্দু");
+        svc.onSpace();
+        ShadowLooper.idleMainLooper();
+        assertEquals("বন্ধু fixed", "বন্ধু ", text.toString());
+        svc.onSuggestion("বন্দু");
+        ShadowLooper.idleMainLooper();
+        assertEquals("tap original reverts", "বন্দু ", text.toString());
+
+        // Punctuation finishes and fixes the word too.
+        text.setLength(0);
+        text.append("সিক্ষা");
+        svc.onChar("।");
+        ShadowLooper.idleMainLooper();
+        assertEquals("punctuation autocorrects", "শিক্ষা।",
+                text.toString());
+
+        // Toggle off: nothing is changed.
+        RuntimeEnvironment.getApplication()
+                .getSharedPreferences(KBoardService.PREFS, 0)
+                .edit().putBoolean("autocorrect", false).apply();
+        text.setLength(0);
+        text.append("ডাকতার");
+        svc.onSpace();
+        ShadowLooper.idleMainLooper();
+        assertEquals("toggle off keeps word", "ডাকতার ",
+                text.toString());
+        RuntimeEnvironment.getApplication()
+                .getSharedPreferences(KBoardService.PREFS, 0)
+                .edit().putBoolean("autocorrect", true).apply();
+
+        // English layout: teh -> the.
+        svc.onGlobe();
+        svc.onGlobe();
+        text.setLength(0);
+        text.append("teh");
+        svc.onSpace();
+        ShadowLooper.idleMainLooper();
+        assertEquals("english autocorrect", "the ", text.toString());
+    }
+
     /** v2.4: onboarding design B (white minimal, English UI) with
      *  Enable / Select / Try steps, tick state, English settings. */
     @Test public void onboardingDesignBAndEnglishSettings() throws Exception {
@@ -937,6 +1040,7 @@ public class RenderTest {
                 "K Board will appear when you type", "Try it out",
                 "Your typing never leaves your phone.",
                 "Settings", "Default layout", "Bengali", "Avro phonetic",
+                "Typing", "Autocorrect",
                 "Look and feel", "Dark theme", "Vibration on key press",
                 "Key borders", "Touch sensitivity: Low — High",
                 "Update", "Check for updates"}) {

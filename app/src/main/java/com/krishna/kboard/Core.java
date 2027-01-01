@@ -506,7 +506,7 @@ public final class Core {
 
     // ---------- Dictionary, next-word prediction, learning (v2.5) ----------
     /** Frequency-ordered dictionary (rank = position, commonest first).
-     *  Bundled assets: ~16k Bengali + ~12k English words adapted from
+     *  Bundled assets: ~55k Bengali + ~28k English words adapted from
      *  hermitdave/FrequencyWords (CC BY-SA 4.0); see README. The small
      *  curated Words lists are merged in front so hand-picked words
      *  (জন্য, অবস্থা, place names…) always rank well. */
@@ -761,6 +761,163 @@ public final class Core {
     public static boolean isEditAction(String alt) {
         return "Paste".equals(alt) || "Copy".equals(alt)
                 || "Cut".equals(alt) || "Select all".equals(alt);
+    }
+
+    // ---------- Autocorrect (v2.6) ----------
+    // On space/punctuation the finished word is checked against the
+    // dictionary and Krishna's learned words. Known words are never
+    // touched. An unknown word is replaced only by a clearly-best
+    // near neighbour (weighted edit distance: Bengali kar/sound
+    // confusions and missing hasanta/nukta are cheap, neighbouring
+    // keys medium, everything else full price) — when in doubt the
+    // original stays, because a wrong "fix" is worse than none.
+    private static final String[] BN_CONFUSIONS = {
+        "িী", "ুূ", "েৈ", "োৌ", "ণন", "শষস", "জয", "বভ", "পফ",
+        "কখ", "গঘ", "চছ", "টঠ", "তথ", "দধ", "ডঢ", "রড", "ংঙ",
+        "ঃহ", "তৎ", "অআ", "ইঈ", "উঊ", "এঐ", "ওঔ", "নণ",
+    };
+    private static final String[] BN_KEY_ROWS = {
+        "অআইঈউঊএঐওঔ", "কখগঘঙচছজঝঞ", "টঠডঢণতথদধন",
+        "পফবভমযরলশষ", "সহ", "ািীুূেৈোৌ",
+    };
+    private static final String[] EN_KEY_ROWS = {
+        "qwertyuiop", "asdfghjkl", "zxcvbnm",
+    };
+
+    private static boolean sameGroup(String[] groups, char a, char b) {
+        for (String g : groups)
+            if (g.indexOf(a) >= 0 && g.indexOf(b) >= 0) return true;
+        return false;
+    }
+    private static boolean adjacentKey(String[] rows, char a, char b) {
+        for (int r = 0; r < rows.length; r++) {
+            int ca = rows[r].indexOf(a);
+            if (ca < 0) continue;
+            for (int r2 = Math.max(0, r - 1);
+                 r2 <= Math.min(rows.length - 1, r + 1); r2++) {
+                int cb = rows[r2].indexOf(b);
+                if (cb >= 0 && Math.abs(cb - ca) <= 1) return true;
+            }
+        }
+        return false;
+    }
+    private static double insertDeleteCost(char c) {
+        if (c == '্' || c == '়') return 0.35;      // hasanta / nukta
+        if (c == 'ঁ') return 0.4;                    // chandrabindu
+        if ("ািীুূৃেৈোৌ".indexOf(c) >= 0) return 0.65; // kar sign
+        if (c == 'ং' || c == 'ঃ' || c == 'ৎ') return 0.6;
+        return 1.0;
+    }
+    private static double substituteCost(char a, char b) {
+        if (a == b) return 0;
+        if (sameGroup(BN_CONFUSIONS, a, b)) return 0.4;
+        if (adjacentKey(BN_KEY_ROWS, a, b)
+                || adjacentKey(EN_KEY_ROWS, a, b)) return 0.7;
+        return 1.0;
+    }
+
+    // Alphabets for generating one-edit neighbours of a typed word.
+    private static final String BN_ALPHABET =
+            "অআইঈউঊঋএঐওঔকখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহ"
+            + "ৎংঃঁািীুূৃেৈোৌ্‌়";
+    private static final String EN_ALPHABET = "abcdefghijklmnopqrstuvwxyz";
+    // Fola/conjunct insertions typed as one missing piece (ধনবাদ
+    // missing the য-ফলা of ধন্যবাদ): hasanta + consonant together.
+    private static final String[] BN_FOLA = {"্য", "্র", "্ল", "্ব", "্ম"};
+
+    /** Words autocorrect must never touch: too short, digits, email /
+     *  link shaped, mixed script, or capitalised (names, acronyms). */
+    static boolean autocorrectEligible(String word) {
+        if (word == null || word.length() < 3 || word.length() > 24)
+            return false;
+        boolean bengali = false, latin = false;
+        for (int i = 0; i < word.length(); i++) {
+            char c = word.charAt(i);
+            if (c >= '\u0980' && c <= '\u09FF') bengali = true;
+            else if ((c >= 'a' && c <= 'z')) latin = true;
+            else if (c == '\u200C' || c == '\u200D') { /* joiners ok */ }
+            else return false;   // digits, @, ., -, uppercase, anything
+        }
+        return bengali != latin;
+    }
+
+    /** Best correction for a finished word, or null to leave it as
+     *  typed. Known words (dictionary or learned) always stay.
+     *  Candidates are the word's one-edit neighbours that exist in
+     *  the dictionary — a few hundred hash lookups, so a space press
+     *  never waits on scanning the whole 55k-word book. */
+    public static String autocorrect(String word, Dict dict, UserDict user) {
+        if (dict == null || !autocorrectEligible(word)) return null;
+        if (dict.contains(word)) return null;
+        if (user != null && user.knows(word)) return null;
+        boolean bengali = word.charAt(0) >= '\u0980';
+        String alphabet = bengali ? BN_ALPHABET : EN_ALPHABET;
+        Map<String, Double> neighbours = new java.util.HashMap<>();
+        int n = word.length();
+        for (int i = 0; i < n; i++) {                       // deletion
+            String v = word.substring(0, i) + word.substring(i + 1);
+            offer(neighbours, v, insertDeleteCost(word.charAt(i)));
+        }
+        for (int i = 0; i + 1 < n; i++) {                   // transposition
+            if (word.charAt(i) == word.charAt(i + 1)) continue;
+            String v = word.substring(0, i) + word.charAt(i + 1)
+                    + word.charAt(i) + word.substring(i + 2);
+            offer(neighbours, v, 0.5);
+        }
+        for (int i = 0; i < n; i++) {                       // substitution
+            for (int k = 0; k < alphabet.length(); k++) {
+                char c = alphabet.charAt(k);
+                if (c == word.charAt(i)) continue;
+                String v = word.substring(0, i) + c + word.substring(i + 1);
+                offer(neighbours, v,
+                        substituteCost(word.charAt(i), c));
+            }
+        }
+        for (int i = 0; i <= n; i++) {                      // insertion
+            for (int k = 0; k < alphabet.length(); k++) {
+                char c = alphabet.charAt(k);
+                String v = word.substring(0, i) + c + word.substring(i);
+                offer(neighbours, v, insertDeleteCost(c));
+            }
+            if (bengali && i > 0)                           // fola piece
+                for (String f : BN_FOLA)
+                    offer(neighbours,
+                            word.substring(0, i) + f + word.substring(i),
+                            1.35);
+        }
+        String best = null;
+        double bestDist = Double.MAX_VALUE, bestScore = Double.MAX_VALUE;
+        double secondScore = Double.MAX_VALUE;
+        int bestRank = Integer.MAX_VALUE;
+        for (Map.Entry<String, Double> e : neighbours.entrySet()) {
+            String cand = e.getKey();
+            int rank = dict.rankOf(cand);
+            if (rank == Integer.MAX_VALUE) continue;
+            double dist = e.getValue();
+            // Frequent words win ties: a small rank penalty.
+            double score = dist + 0.07 * Math.log10(rank + 20);
+            if (user != null) score -= Math.min(user.count(cand), 5) * 0.05;
+            if (score < bestScore) {
+                secondScore = bestScore;
+                bestScore = score; bestDist = dist; best = cand;
+                bestRank = rank;
+            } else if (score < secondScore) {
+                secondScore = score;
+            }
+        }
+        if (best == null) return null;
+        double margin = secondScore - bestScore;
+        if (bestDist <= 0.45) return best;               // clear confusion
+        if (bestDist <= 1.01 && margin >= 0.12) return best;
+        if (bestDist <= 1.45 && margin >= 0.35
+                && bestRank <= 4000 && word.length() >= 5) return best;
+        return null;   // not sure enough: leave Krishna's word alone
+    }
+
+    private static void offer(Map<String, Double> map, String variant,
+                              double cost) {
+        Double old = map.get(variant);
+        if (old == null || cost < old) map.put(variant, cost);
     }
 
     // ---------- Clipboard store (pure logic) ----------

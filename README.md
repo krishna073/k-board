@@ -1,7 +1,7 @@
 # K Board ⌨️
 
 Krishna's own Bengali keyboard for Android: Gboard-style Bengali layout, Avro
-phonetic, and English. Dark Gboard-style theme, small (~230 KB with dictionaries), no ads,
+phonetic, and English. Dark Gboard-style theme, small (~500 KB with dictionaries), no ads,
 no trackers.
 
 ![K Board Bengali layout](screenshot.png)
@@ -29,8 +29,19 @@ no trackers.
 - **Avro phonetic:** ami, kemon, bhalo, bangla type the Bengali words.
 - **English QWERTY**, offline word suggestions, emoji panel, clipboard
   (stays on the phone), Bengali digits.
-- **Big dictionary + next-word prediction + learning (v2.5):**
-  ~16,000 Bengali and ~12,000 English words in frequency order, so
+- **Autocorrect (v2.6):** pressing space or punctuation fixes a
+  clear spelling mistake (কেমোন → কেমন, বন্দু → বন্ধু, teh → the) using
+  the dictionary and your learned words. Known words, names, places,
+  numbers and email/link-shaped text are never changed, and neither
+  is anything in a password field. The strip shows the fixed word
+  and your original; tapping the original, or pressing backspace
+  right after the fix, brings your word back and teaches the
+  keyboard you meant it. Settings has an Autocorrect toggle
+  (default on). When the correction is not clear enough, your word
+  stays exactly as typed.
+- **Big dictionary + next-word prediction + learning (v2.5, grown
+  in v2.6):** ~55,000 Bengali word forms and ~28,000 English words
+  in frequency order, so
   common words suggest first. After a finished word the strip
   predicts the next word (Bengali pairs counted from Tatoeba
   sentences). Words you actually type or pick gain weight, new
@@ -106,7 +117,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 2.5 16` → `~/workspace/your_files/KBoard-2.5.apk`
+- Build: `./build-manual.sh 2.6 17` → `~/workspace/your_files/KBoard-2.6.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

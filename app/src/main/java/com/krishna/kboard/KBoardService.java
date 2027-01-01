@@ -43,6 +43,11 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
     private Core.UserDict userEn;
     private ClipboardManager clipboard;
     private boolean passwordField = false;
+    // v2.6 autocorrect: the last correction made, so the strip can
+    // show fixed + original and an immediate backspace can undo it.
+    private String lastCorrectionOriginal;
+    private String lastCorrectionFixed;
+    private String lastCorrectionSep;
     // GIF search state (v1.6): the panel sits above a visible English
     // keyboard and key presses go into the search box, not the host app.
     // (v1.5 hid the keyboard and put an EditText in the panel — inside an
@@ -103,6 +108,14 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                         ? prev.trim().toLowerCase() : prev.trim());
         userDict().learn(p, w);
         saveUserDict();
+    }
+    private boolean autocorrectEnabled() {
+        return prefs().getBoolean("autocorrect", true);
+    }
+    private void clearCorrection() {
+        lastCorrectionOriginal = null;
+        lastCorrectionFixed = null;
+        lastCorrectionSep = null;
     }
     private boolean darkTheme() { return prefs().getBoolean("dark", true); }
     private boolean keyBorders() { return prefs().getBoolean("key_borders", true); }
@@ -306,21 +319,51 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             return toks.size() >= 2 ? toks.get(toks.size() - 2) : null;
         return toks.get(toks.size() - 1);
     }
-    /** Learn the word being finished right now (space/enter/punct). */
-    private void learnCurrentWord() {
-        if (passwordField || gifMode) return;
+    /** Finish the current word with a separator (space/punctuation):
+     *  autocorrect it if clearly wrong (v2.6), learn the final form,
+     *  then commit separator. Known/learned words are never changed;
+     *  password fields are never corrected or learned. */
+    private void finishWordWithSeparator(String sep) {
+        InputConnection c = ic();
+        if (c == null) return;
+        boolean avroComposing = mode == KeyboardView.MODE_AVRO
+                && avroBuffer.length() > 0;
         String word;
         String prev;
-        if (mode == KeyboardView.MODE_AVRO && avroBuffer.length() > 0) {
+        if (avroComposing) {
             word = Core.avro(avroBuffer.toString());
             List<String> toks = tokensBeforeCursor();
-            // Last token is the composing Bengali word itself.
             prev = toks.size() >= 2 ? toks.get(toks.size() - 2) : null;
         } else {
             word = wordBeforeCursor();
             prev = prevWord();
         }
-        if (word != null && word.length() >= 2) learnWord(prev, word);
+        String fixed = null;
+        if (autocorrectEnabled() && !passwordField && !gifMode
+                && word != null && word.length() >= 3) {
+            fixed = mode == KeyboardView.MODE_EN
+                    ? Core.autocorrect(word, dictEn, userEn)
+                    : Core.autocorrect(word, dictBn, userBn);
+        }
+        if (word != null && word.length() >= 2)
+            learnWord(prev, fixed != null ? fixed : word);
+        if (avroComposing) {
+            avroBuffer.setLength(0);
+            c.commitText((fixed != null ? fixed : word) + sep, 1);
+        } else if (fixed != null) {
+            c.deleteSurroundingText(word.length(), 0);
+            c.commitText(fixed + sep, 1);
+        } else {
+            c.commitText(sep, 1);
+        }
+        if (fixed != null) {
+            lastCorrectionOriginal = word;
+            lastCorrectionFixed = fixed;
+            lastCorrectionSep = sep;
+        } else {
+            clearCorrection();
+        }
+        updateSuggestions();
     }
 
     private void updateSuggestions() {
@@ -330,6 +373,31 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             return;
         }
         List<String> out = new ArrayList<>();
+        if (lastCorrectionFixed != null) {
+            // Show what changed: fixed word, original as alternative,
+            // then next-word prediction. Only while the correction is
+            // still right before the cursor.
+            InputConnection c = ic();
+            CharSequence before = c == null ? null
+                    : c.getTextBeforeCursor(96, 0);
+            String tail = lastCorrectionFixed + lastCorrectionSep;
+            if (before != null && before.toString().endsWith(tail)) {
+                out.add(lastCorrectionFixed);
+                out.add(lastCorrectionOriginal);
+                List<String> next = mode == KeyboardView.MODE_EN
+                        ? Core.predictNext(
+                                lastCorrectionFixed.toLowerCase(),
+                                dictEn, null, userEn, 3)
+                        : Core.predictNext(lastCorrectionFixed,
+                                dictBn, bigramsBn, userBn, 3);
+                for (String w : next)
+                    if (!out.contains(w)) out.add(w);
+                while (out.size() > 3) out.remove(out.size() - 1);
+                keyboard.setSuggestions(out);
+                return;
+            }
+            clearCorrection();
+        }
         if (mode == KeyboardView.MODE_AVRO && avroBuffer.length() > 0) {
             String bn = Core.avro(avroBuffer.toString());
             out.add(bn);
@@ -368,10 +436,12 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                  (text.charAt(0) >= 'A' && text.charAt(0) <= 'Z'))) {
             avroBuffer.append(text);
             c.setComposingText(Core.avro(avroBuffer.toString()), 1);
+        } else if (text.length() == 1
+                && "।,.!?;:".indexOf(text.charAt(0)) >= 0) {
+            finishWordWithSeparator(text);
+            return;
         } else {
-            if (text.length() == 1
-                    && "।,.!?;:".indexOf(text.charAt(0)) >= 0)
-                learnCurrentWord();
+            clearCorrection();
             commitAvro();
             c.commitText(text, 1);
         }
@@ -382,6 +452,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
      *  the IME never touches the network. */
     @Override public void onReplace(String oldText, String newText) {
         if (gifMode) { onChar(newText); return; }
+        clearCorrection();
         InputConnection c = ic();
         if (c == null) return;
         commitAvro();
@@ -399,6 +470,22 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         }
         InputConnection c = ic();
         if (c == null) return;
+        if (lastCorrectionFixed != null && avroBuffer.length() == 0) {
+            // Immediate backspace after a correction undoes it and
+            // teaches the keyboard that Krishna meant his own word.
+            CharSequence before = c.getTextBeforeCursor(96, 0);
+            String tail = lastCorrectionFixed + lastCorrectionSep;
+            if (before != null && before.toString().endsWith(tail)) {
+                String original = lastCorrectionOriginal;
+                clearCorrection();
+                c.deleteSurroundingText(tail.length(), 0);
+                c.commitText(original, 1);
+                learnWord(null, original);
+                updateSuggestions();
+                return;
+            }
+            clearCorrection();
+        }
         if (avroBuffer.length() > 0) {
             avroBuffer.deleteCharAt(avroBuffer.length() - 1);
             if (avroBuffer.length() == 0) c.finishComposingText();
@@ -421,19 +508,16 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             refreshGifQueryView();
             return;
         }
-        InputConnection c = ic();
-        if (c == null) return;
-        learnCurrentWord();
-        commitAvro();
-        c.commitText(" ", 1);
-        updateSuggestions();
+        if (ic() == null) return;
+        finishWordWithSeparator(" ");
     }
 
     @Override public void onEnter() {
         if (gifMode) { runGifSearch(); return; }
         InputConnection c = ic();
         if (c == null) return;
-        learnCurrentWord();
+        clearCorrection();
+        learnWord(prevWord(), wordBeforeCursor());
         commitAvro();
         EditorInfo info = getCurrentInputEditorInfo();
         int action = info != null ? info.imeOptions & EditorInfo.IME_MASK_ACTION : 0;
@@ -449,6 +533,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     @Override public void onGlobe() {
         if (gifMode) { hidePanel(); return; }
+        clearCorrection();
         commitAvro();
         mode = (mode + 1) % 3;
         prefs().edit().putInt("layout", mode).apply();
@@ -461,6 +546,29 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         if (gifMode) return;
         InputConnection c = ic();
         if (c == null) return;
+        if (lastCorrectionFixed != null
+                && (word.equals(lastCorrectionOriginal)
+                    || word.equals(lastCorrectionFixed))) {
+            // Tapping the original in the correction strip reverts;
+            // tapping the fixed word just accepts it. Either way the
+            // separator stays and nothing extra is typed.
+            String original = lastCorrectionOriginal;
+            String tail = lastCorrectionFixed + lastCorrectionSep;
+            String sep = lastCorrectionSep;
+            boolean revert = word.equals(original);
+            clearCorrection();
+            if (revert) {
+                CharSequence before = c.getTextBeforeCursor(96, 0);
+                if (before != null && before.toString().endsWith(tail)) {
+                    c.deleteSurroundingText(tail.length(), 0);
+                    c.commitText(original + sep, 1);
+                }
+                learnWord(null, original);
+            }
+            updateSuggestions();
+            return;
+        }
+        clearCorrection();
         learnWord(prevWord(), word);
         if (mode == KeyboardView.MODE_AVRO && avroBuffer.length() > 0) {
             avroBuffer.setLength(0);
@@ -478,6 +586,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
      *  work in any app that supports them. */
     @Override public void onEditAction(String action) {
         if (gifMode || action == null) return;
+        clearCorrection();
         InputConnection c = ic();
         if (c == null) return;
         commitAvro();
@@ -500,6 +609,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     @Override public void onCursorMove(int dir) {
         if (gifMode) return;
+        clearCorrection();
         InputConnection c = ic();
         if (c == null) return;
         commitAvro();

@@ -337,13 +337,13 @@ public class TestMain {
             List<String> bgLines = java.nio.file.Files.readAllLines(
                     assets.resolve("bigram_bn.txt"),
                     java.nio.charset.StandardCharsets.UTF_8);
-            ok("bn dict >= 15000", bnLines.size() >= 15000);
-            ok("en dict >= 10000", enLines.size() >= 10000);
+            ok("bn dict >= 50000", bnLines.size() >= 50000);
+            ok("en dict >= 25000", enLines.size() >= 25000);
             ok("bigrams >= 5000", bgLines.size() >= 5000);
             Core.Dict bnDict = new Core.Dict(Words.BENGALI, bnLines);
             Core.Dict enDict = new Core.Dict(Words.ENGLISH, enLines);
             Core.Bigrams bigrams = new Core.Bigrams(bgLines);
-            ok("bn dict size", bnDict.size() >= 15000);
+            ok("bn dict size", bnDict.size() >= 50000);
             ok("dict suggest আম", bnDict.suggest("আম", null, 3)
                     .contains("আমি"));
             ok("dict suggest জন", bnDict.suggest("জন", null, 3)
@@ -393,6 +393,45 @@ public class TestMain {
                             .get(0));
             ok("en learned suggest", enDict.suggest("morn", userEn, 3)
                     .contains("morning"));
+            // v2.6 autocorrect: clear Bengali typos are fixed
+            // (kar confusion, missing hasanta, sound confusion).
+            String[][] bnFix = {
+                {"কেমোন", "কেমন"}, {"বন্দু", "বন্ধু"},
+                {"সিক্ষা", "শিক্ষা"}, {"ডাকতার", "ডাক্তার"},
+                {"ইস্কুল", "স্কুল"}, {"সুনদর", "সুন্দর"},
+                {"বিস্বাস", "বিশ্বাস"}, {"বাংলাদেস", "বাংলাদেশ"},
+                {"মানুস", "মানুষ"},
+            };
+            for (String[] c : bnFix)
+                eq("autocorrect bn " + c[0], c[1],
+                        String.valueOf(Core.autocorrect(c[0], bnDict, null)));
+            // English typos: transposition, missing/doubled letter.
+            String[][] enFix = {
+                {"teh", "the"}, {"freind", "friend"},
+                {"becuase", "because"}, {"tomorow", "tomorrow"},
+                {"keybord", "keyboard"}, {"helllo", "hello"},
+                {"thankss", "thanks"}, {"mornig", "morning"},
+                {"pleese", "please"}, {"writting", "writing"},
+            };
+            for (String[] c : enFix)
+                eq("autocorrect en " + c[0], c[1],
+                        String.valueOf(Core.autocorrect(c[0], enDict, null)));
+            // Correct words, names, places, learned words: untouched.
+            for (String w : new String[]{"কেমন", "ভালো", "খাগড়াছড়ি",
+                    "কৃষ্ণ", "বন্দুক", "আমার"})
+                ok("autocorrect keeps " + w,
+                        Core.autocorrect(w, bnDict, null) == null);
+            for (String w : new String[]{"hello", "Krishna", "NASA",
+                    "abc123", "a@b.com", "www.example.com"})
+                ok("autocorrect keeps " + w,
+                        Core.autocorrect(w, enDict, null) == null);
+            Core.UserDict userAc = new Core.UserDict();
+            userAc.learn(null, "কেমোন");
+            ok("autocorrect keeps learned word",
+                    Core.autocorrect("কেমোন", bnDict, userAc) == null);
+            // Unsure cases stay as typed.
+            ok("autocorrect unsure gud",
+                    Core.autocorrect("gud", enDict, null) == null);
         } catch (Exception e) {
             ok("v2.5 dictionary tests (" + e + ")", false);
         }

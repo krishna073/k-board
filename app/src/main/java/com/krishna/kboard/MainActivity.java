@@ -196,6 +196,13 @@ public class MainActivity extends Activity {
                 prefs().edit().putInt("layout", id - 100).apply());
         root.addView(group, lp(-1, -2, 6));
 
+        root.addView(text("Typing", 17, INK, true), lp(-1, -2, 24));
+        root.addView(settingSwitch("Autocorrect", "autocorrect", true),
+                lp(-1, -2, 8));
+        root.addView(text("Fixes clear spelling mistakes when you press "
+                + "space. Backspace right after a fix brings your word back.",
+                13, GREY, false), lp(-1, -2, 4));
+
         root.addView(text("Look and feel", 17, INK, true), lp(-1, -2, 24));
         root.addView(settingSwitch("Dark theme", "dark", true), lp(-1, -2, 8));
         root.addView(settingSwitch("Vibration on key press", "haptics", true),

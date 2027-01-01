@@ -30,16 +30,21 @@ ASSETS = os.path.join(ROOT, "app", "src", "main", "assets")
 CACHE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, ".build", "dict-src")
 
 SOURCES = {
-    "bn_50k.txt": "https://raw.githubusercontent.com/hermitdave/"
-                  "FrequencyWords/master/content/2018/bn/bn_50k.txt",
+    # Full Bengali list (v2.6 dictionary expansion): the 50k file
+    # does not hold enough clean Bengali word forms for ~55k.
+    "bn_full.txt": "https://raw.githubusercontent.com/hermitdave/"
+                   "FrequencyWords/master/content/2018/bn/bn_full.txt",
     "en_50k.txt": "https://raw.githubusercontent.com/hermitdave/"
                   "FrequencyWords/master/content/2018/en/en_50k.txt",
     "ben_sentences.tsv.bz2": "https://downloads.tatoeba.org/exports/"
                              "per_language/ben/ben_sentences.tsv.bz2",
 }
 
-BN_KEEP = 16000
-EN_KEEP = 12000
+# v2.6 (Krishna: grow the dictionary): ~55k Bengali word
+# forms, ~28k English. Frequency order is preserved, so
+# common words still rank first for suggestions/autocorrect.
+BN_KEEP = 55000
+EN_KEEP = 28000
 BIGRAM_MIN = 2
 BIGRAM_KEEP = 8000
 
@@ -66,14 +71,30 @@ def norm_bn(w):
              .replace("ঢ\u09bc", "ঢ়"))
 
 
+BN_SIGNS_START = set("\u09be\u09bf\u09c0\u09c1\u09c2\u09c3\u09c7"
+                     "\u09c8\u09cb\u09cc\u09cd\u09bc\u0981\u0982\u0983")
+
+
 def pure_bn(w):
-    return len(w) >= 2 and all("\u0980" <= c <= "\u09ff" for c in w) \
-        and not any(c.isdigit() for c in w)
+    if not (2 <= len(w) <= 20):
+        return False
+    if not all("\u0980" <= c <= "\u09ff" for c in w):
+        return False
+    if any(c.isdigit() for c in w):
+        return False
+    # Rare/broken forms from subtitles: a word cannot start with a
+    # kar sign, hasanta or nukta, and tripled letters are laughter
+    # or emphasis, not spelling (হাহাহা stays out of the book).
+    if w[0] in BN_SIGNS_START:
+        return False
+    if re.search(r"(.)\1\1", w):
+        return False
+    return True
 
 
 def build_bn():
     words, seen = [], set()
-    with open(fetch("bn_50k.txt"), encoding="utf-8") as f:
+    with open(fetch("bn_full.txt"), encoding="utf-8") as f:
         for line in f:
             parts = line.rsplit(" ", 1)
             if len(parts) != 2:
@@ -88,19 +109,29 @@ def build_bn():
 
 
 def build_en():
-    words, seen = [], set()
+    raw, seen = [], set()
     with open(fetch("en_50k.txt"), encoding="utf-8") as f:
         for line in f:
             parts = line.rsplit(" ", 1)
             if len(parts) != 2:
                 continue
             w = parts[0].strip().lower()
-            if re.fullmatch(r"[a-z][a-z']*", w) and len(w) >= 2 \
+            if re.fullmatch(r"[a-z][a-z']*", w) and 2 <= len(w) <= 20 \
                     and w not in seen:
                 seen.add(w)
-                words.append(w)
-                if len(words) >= EN_KEEP:
-                    break
+                raw.append(w)
+    words = []
+    for w in raw:
+        # Subtitle slang (mornin, goin, nothin) would steal
+        # autocorrect from the real -ing word; drop it when the
+        # full form is in the list. Tripled letters likewise.
+        if w.endswith("in") and len(w) > 3 and (w + "g") in seen:
+            continue
+        if re.search(r"(.)\1\1", w):
+            continue
+        words.append(w)
+        if len(words) >= EN_KEEP:
+            break
     return words
 
 
