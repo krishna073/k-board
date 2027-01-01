@@ -297,10 +297,14 @@ public final class Core {
 
         public String base() { return base; }
         public boolean karActive() { return base != null; }
-        /** Gboard-style: while a consonant's kar row shows, the র key itself
-         *  becomes ্য (য-ফলা) — one tap inserts it (জন + ্য = জন্য).
-         *  Space/punctuation/reset returns the key to র. */
-        public String raKeyLabel() { return base != null ? "্য" : "র"; }
+        /** The র key always stays র (v3.3 fix: it used to become ্য
+         *  after a consonant, which broke words like জুম). */
+        public String raKeyLabel() { return "র"; }
+        /** Gboard-style: while a consonant's kar row shows, the ক্ষ key
+         *  itself becomes ্য (য-ফলা) — one tap inserts it (জন + ্য = জন্য).
+         *  Space/punctuation/reset returns the key to ক্ষ, whose tap then
+         *  gives ক্ষ with its kar row as before. */
+        public String kshaKeyLabel() { return base != null ? "্য" : "ক্ষ"; }
         public String[] topRow() {
             return base != null ? karForms(base) : BN_VOWELS.clone();
         }

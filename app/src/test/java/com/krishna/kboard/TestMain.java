@@ -170,20 +170,34 @@ public class TestMain {
         eq("অবস্থা via স্থ", "অবস্থা", "অ" + "ব" + os2.topRow()[1]);
         os2.reset();
 
-        // v1.5: র key becomes ্য while kar row shows (Gboard-style)
+        // v3.3: ক্ষ key becomes ্য while kar row shows (Gboard-style);
+        // র always stays র (v1.5 turned র into ্য, breaking জুম).
         Core.BnKarState ys = new Core.BnKarState();
         eq("র key at start", "র", ys.raKeyLabel());
+        eq("ক্ষ key at start", "ক্ষ", ys.kshaKeyLabel());
         ys.onTyped("জ"); ys.onTyped("ন");
-        eq("র key becomes ্য after জন", "্য", ys.raKeyLabel());
-        eq("জন + tap ্য key = জন্য", "জন্য", "জন" + ys.raKeyLabel());
-        ys.onReplaced("ন" + ys.raKeyLabel());
+        eq("র key stays র after জন", "র", ys.raKeyLabel());
+        eq("ক্ষ key becomes ্য after জন", "্য", ys.kshaKeyLabel());
+        eq("জন + tap ্য key = জন্য", "জন্য", "জন" + ys.kshaKeyLabel());
+        ys.onReplaced("ন" + ys.kshaKeyLabel());
         eq("ন্য base after ্য tap", "ন্য", ys.base());
         ys.reset();  // space path
-        eq("র key back after space", "র", ys.raKeyLabel());
+        eq("ক্ষ key back after space", "ক্ষ", ys.kshaKeyLabel());
+        eq("র key still র after space", "র", ys.raKeyLabel());
         ys.onTyped("ক"); ys.onTyped("।");
-        eq("র key back after punct", "র", ys.raKeyLabel());
+        eq("ক্ষ key back after punct", "ক্ষ", ys.kshaKeyLabel());
         ys.onTyped("অ");
+        eq("ক্ষ key stays ক্ষ after vowel", "ক্ষ", ys.kshaKeyLabel());
         eq("র key stays র after vowel", "র", ys.raKeyLabel());
+        // জুম types with র untouched: জ ু ম, র label never changes.
+        Core.BnKarState js = new Core.BnKarState();
+        js.onTyped("জ");
+        eq("র key stays র after জ", "র", js.raKeyLabel());
+        js.onReplaced("জু");  // kar form chosen
+        js.onTyped("ম");
+        eq("র key stays র typing জুম", "র", js.raKeyLabel());
+        eq("জুম composed", "জুম", "জু" + "ম");
+        js.reset();
 
         Core.BnKarState fs = new Core.BnKarState();
         fs.onTyped("ন");

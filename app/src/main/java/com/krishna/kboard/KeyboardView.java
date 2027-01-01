@@ -194,10 +194,17 @@ public class KeyboardView extends View {
         karState.reset(); karState.onTyped(base); rebuild(); invalidate();
     }
     public String debugKarBase() { return karState.base(); }
-    /** For tests: label of the র/্য key (row প ফ ব ভ ম য [র|্য] ল শ ষ). */
+    /** For tests: label of the র key (row প ফ ব ভ ম য র ল শ ষ).
+     *  Always র since v3.3. */
     public String debugRaKeyLabel() {
         return rows.size() > 3 && rows.get(3).size() > 6
                 ? rows.get(3).get(6).label : null;
+    }
+    /** For tests: label of the ক্ষ/্য key (row 5, col 7). After a
+     *  consonant it becomes ্য, like Gboard (v3.3). */
+    public String debugKshaKeyLabel() {
+        return rows.size() > 4 && rows.get(4).size() > 7
+                ? rows.get(4).get(7).label : null;
     }
     /** For tests/screenshots: open a symbols page (1 or 2). */
     public void debugShowSymbols(int page) {
@@ -393,15 +400,9 @@ public class KeyboardView extends View {
             rows.add(top);
             rows.add(rowOf("ক","খ","গ","ঘ","ঙ","চ","ছ","জ","ঝ","ঞ"));
             rows.add(rowOf("ট","ঠ","ড","ঢ","ণ","ত","থ","দ","ধ","ন"));
-            // Gboard-style: after a consonant (kar row showing) the র key
-            // itself becomes ্য — one tap gives য-ফলা, no long-press.
-            // Long-press popup stays as fallback (্য first, then ্র…).
-            List<Key> r4 = rowOf("প","ফ","ব","ভ","ম","য");
-            Key raKey = new Key(karState.raKeyLabel());
-            raKey.alts = Core.alternatesFor("র");
-            r4.add(raKey);
-            r4.addAll(rowOf("ল","শ","ষ"));
-            rows.add(r4);
+            // র always stays র (v3.3); its long-press popup stays as
+            // fallback for fola (্য first, then ্র…).
+            rows.add(rowOf("প","ফ","ব","ভ","ম","য","র","ল","শ","ষ"));
             List<Key> r5 = new ArrayList<>();
             for (String s : Core.BN_ROW5) {
                 if (s.equals("্") || s.equals("ং")) {
@@ -412,10 +413,17 @@ public class KeyboardView extends View {
                     hk.alts = Core.alternatesFor(s);
                     hk.dim = s.equals("ং");
                     r5.add(hk);
-                } else {
-                    Key k = ch(s);
-                    k.dim = s.equals("ক্ষ"); // dim grey like Gboard
+                } else if (s.equals("ক্ষ")) {
+                    // Gboard-style (v3.3): after a consonant (kar row
+                    // showing) the ক্ষ key itself becomes ্য — one tap
+                    // gives য-ফলা, no long-press. Otherwise it is the
+                    // dim grey ক্ষ key; tap gives ক্ষ + its kar row.
+                    Key k = new Key(karState.kshaKeyLabel());
+                    k.alts = Core.alternatesFor("ক্ষ");
+                    k.dim = k.label.equals("ক্ষ");
                     r5.add(k);
+                } else {
+                    r5.add(ch(s));
                 }
             }
             r5.add(new Key("⌫", A_DEL, 1f));
@@ -1118,7 +1126,7 @@ public class KeyboardView extends View {
                     rebuild(); requestLayout();
                 } else if (mode == MODE_BN && symPage == 0 && k.output.equals("্য")
                         && karState.karActive()) {
-                    // র key turned into ্য: appends like the fola alternate,
+                    // ক্ষ key turned into ্য: appends like the fola alternate,
                     // e.g. জন + ্য = জন্য. Never replaces the previous letter.
                     listener.onChar("্য");
                     karState.onReplaced(karState.base() + "্য");

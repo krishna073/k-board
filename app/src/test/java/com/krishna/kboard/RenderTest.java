@@ -186,9 +186,10 @@ public class RenderTest {
         assertEquals(Arrays.asList("স্থ"), typed);
     }
 
-    /** v1.5: after a consonant the র key itself becomes ্য (Gboard-style);
-     *  one tap inserts য-ফলা. জন + tap = জন্য; space returns key to র. */
-    @Test public void raKeyBecomesYaFolaAfterConsonant() throws Exception {
+    /** v3.3: after a consonant the ক্ষ key itself becomes ্য (Gboard-style);
+     *  one tap inserts য-ফলা. জন + tap = জন্য; space returns key to ক্ষ.
+     *  The র key always stays র, so জুম types normally. */
+    @Test public void kshaKeyBecomesYaFolaAfterConsonant() throws Exception {
         KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
         kv.setDark(true);
         kv.setMode(KeyboardView.MODE_BN);
@@ -216,29 +217,44 @@ public class RenderTest {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
         assertEquals("র", kv.debugRaKeyLabel());
+        assertEquals("ক্ষ", kv.debugKshaKeyLabel());
 
-        // জন typed: kar row for ন shows, র key is now ্য.
+        // জন typed: kar row for ন shows, ক্ষ key is now ্য, র stays র.
         kv.debugShowKarRow("ন");
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         kv.layout(0, 0, w, kv.getMeasuredHeight());
-        assertEquals("্য", kv.debugRaKeyLabel());
+        assertEquals("র", kv.debugRaKeyLabel());
+        assertEquals("্য", kv.debugKshaKeyLabel());
         kv.setSuggestions(Arrays.asList("জন্য", "জন্মদিন"));
         renderView(kv, 412, "kboard-ya.png");
 
-        // Single tap on the ্য key (row প ফ ব ভ ম য [্য], col 6).
-        float yaX = 267 * d, yaY = 208 * d;
+        // Single tap on the ্য key (row 5 স হ ড় ঢ় য় ৎ ং [্য] ্ ⌫, col 7).
+        float yaX = 306 * d, yaY = 255 * d;
         long t = 2000;
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, yaX, yaY, 0));
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, yaX, yaY, 0));
         assertEquals(Arrays.asList("্য"), typed);
         assertEquals("জন্য", "জন" + typed.get(0));
 
-        // Space resets: key returns to র.
+        // Space resets: ক্ষ key returns, র untouched.
         float spX = 206 * d, spY = 302 * d;
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, spX, spY, 0));
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, spX, spY, 0));
+        assertEquals("ক্ষ", kv.debugKshaKeyLabel());
         assertEquals("র", kv.debugRaKeyLabel());
+
+        // জুম: after জ the র key still types র (row প ফ ব ভ ম য র, col 6).
+        typed.clear();
+        kv.debugShowKarRow("জ");
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        assertEquals("র", kv.debugRaKeyLabel());
+        float raX = 267 * d, raY = 208 * d;
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, raX, raY, 0));
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, raX, raY, 0));
+        assertEquals(Arrays.asList("র"), typed);
     }
 
     @Test public void toolbarRowRendersAndSuggestionsReplaceIt() throws Exception {
@@ -656,13 +672,15 @@ public class RenderTest {
 
         long t = 5000;
         // Tap ক্ষ (row 5 col 7): types ক্ষ, kar row shows its forms,
-        // vowel-row dimming lifts (kar forms white), ং/ক্ষ stay dim.
+        // vowel-row dimming lifts (kar forms white). The ক্ষ key itself
+        // is now ্য (v3.3, after a consonant), so only ং stays dim.
         tapKey(kv, 306, 255, t);
         assertEquals(Arrays.asList("ক্ষ"), typed);
         assertEquals("ক্ষ", kv.debugKarBase());
         assertEquals("ক্ষ ক্ষা ক্ষি ক্ষী ক্ষু ক্ষূ ক্ষে ক্ষৈ ক্ষো ক্ষৌ",
                 kv.debugRowLabels().get(0));
-        assertEquals("ং ক্ষ", kv.debugDimLabels());
+        assertEquals("্য", kv.debugKshaKeyLabel());
+        assertEquals("ং", kv.debugDimLabels());
         // Tap ক্ষা (kar row col 1) replaces ক্ষ.
         kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));

@@ -23,9 +23,10 @@ no trackers.
   row (kar forms stay white), dim anusvara/ksha keys, filled white
   toolbar icons, round pill symbols/enter keys (grey enter with a
   left arrow), lightly rounded keys with narrow gaps.
-- **Fola:** after a consonant, the "ra" key itself becomes the ya-fola (্য)
-  key, like Gboard — one tap, e.g. জন্য. Long-press also works for the
-  other fola forms.
+- **Fola:** after a consonant, the ksha key itself becomes the ya-fola (্য)
+  key, like Gboard — one tap, e.g. জন্য (v3.3; the "ra" key always
+  stays র, so words like জুম type normally). Long-press also works
+  for the other fola forms.
 - **Avro phonetic:** ami, kemon, bhalo, bangla type the Bengali words.
 - **English QWERTY**, offline word suggestions, emoji panel, clipboard
   (stays on the phone), Bengali digits.
@@ -197,7 +198,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 3.0 21` → `~/workspace/your_files/KBoard-3.0.apk`
+- Build: `./build-manual.sh 3.3 24` → `~/workspace/your_files/KBoard-3.3.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).
