@@ -252,6 +252,9 @@ public final class Core {
     // ---------- Bengali kar-row state (Gboard-style) ----------
     public static final String[] BN_VOWELS =
             {"অ", "আ", "ই", "ঈ", "উ", "ঊ", "এ", "ঐ", "ও", "ঔ"};
+    /** Row 5, Gboard-exact: hasanta ্ key below শ (ক্ষ is ক long-press). */
+    public static final String[] BN_ROW5 =
+            {"স", "হ", "ড়", "ঢ়", "য়", "ৎ", "ং", "ঃ", "্"};
     private static final String BN_CONSONANTS =
             "কখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহ";
     private static final String[] KAR_SIGNS =
@@ -329,27 +332,37 @@ public final class Core {
         ALTS.put("ঐ", new String[]{"ৈ"});
         ALTS.put("ও", new String[]{"ো"});
         ALTS.put("ঔ", new String[]{"ৌ"});
-        ALTS.put("ক", new String[]{"ক্ষ", "ক্ক", "ক্ত", "ক্র"});
-        ALTS.put("গ", new String[]{"জ্ঞ", "গ্র"});
-        ALTS.put("চ", new String[]{"চ্চ"});
-        ALTS.put("জ", new String[]{"জ্জ", "জ্ঞ"});
+        // Common conjuncts on long-press, e.g. স -> স্ত স্থ স্ন স্ম স্ব স্র.
+        // From the kar row they replace the base (স -> স্থ); from the letter
+        // rows they insert (অব + স্থ = অবস্থ, then kar row gives স্থা).
+        ALTS.put("ক", new String[]{"ক্ষ", "ক্ক", "ক্ত", "ক্র", "ক্ল", "ক্য"});
+        ALTS.put("গ", new String[]{"জ্ঞ", "গ্র", "গ্ল", "গ্ধ"});
+        ALTS.put("ঘ", new String[]{"ঘ্র"});
+        ALTS.put("ঙ", new String[]{"ঙ্ক", "ঙ্গ"});
+        ALTS.put("চ", new String[]{"চ্চ", "চ্ছ"});
+        ALTS.put("জ", new String[]{"জ্জ", "জ্ঞ", "জ্ব"});
+        ALTS.put("ঞ", new String[]{"ঞ্চ", "ঞ্জ"});
         ALTS.put("ট", new String[]{"ট্ট"});
-        ALTS.put("ড", new String[]{"ড়"});
+        ALTS.put("ড", new String[]{"ড়", "ড্র"});
         ALTS.put("ঢ", new String[]{"ঢ়"});
-        ALTS.put("ত", new String[]{"ত্ত", "ত্র", "ৎ"});
-        ALTS.put("দ", new String[]{"দ্দ", "দ্র"});
-        ALTS.put("ন", new String[]{"ন্ন", "ন্দ"});
-        ALTS.put("প", new String[]{"প্র"});
-        ALTS.put("ব", new String[]{"ব্র"});
-        ALTS.put("ম", new String[]{"ম্ম", "ম্প"});
-        ALTS.put("য", new String[]{"য়"});
-        ALTS.put("র", new String[]{"র্য", "র্ক"});
-        ALTS.put("ল", new String[]{"ল্ল"});
-        ALTS.put("ঙ", new String[]{"ং"});
-        ALTS.put("ণ", new String[]{"ণ্ড"});
-        ALTS.put("শ", new String[]{"শ্র"});
-        ALTS.put("স", new String[]{"স্ত", "স্প"});
-        ALTS.put("হ", new String[]{"হ্ম"});
+        ALTS.put("ণ", new String[]{"ণ্ড", "ণ্ট", "ণ্ঠ"});
+        ALTS.put("ত", new String[]{"ত্ত", "ত্র", "ত্ব", "ৎ"});
+        ALTS.put("দ", new String[]{"দ্দ", "দ্র", "দ্ব"});
+        ALTS.put("ধ", new String[]{"ধ্র", "ধ্ব"});
+        ALTS.put("ন", new String[]{"ন্ত", "ন্দ", "ন্ন", "ন্ম", "ন্ব"});
+        ALTS.put("প", new String[]{"প্র", "প্ল", "প্প"});
+        // Fola forms (hasanta + consonant) insert after the previous letter:
+        // জন + ্য = জন্য. র long-press gives ্য first, like Gboard.
+        ALTS.put("ব", new String[]{"্ব", "ব্র", "ব্ল"});
+        ALTS.put("ভ", new String[]{"ভ্র"});
+        ALTS.put("ম", new String[]{"্ম", "ম্প", "ম্ব"});
+        ALTS.put("য", new String[]{"্য", "য়"});
+        ALTS.put("র", new String[]{"্য", "্র", "র্ক", "র্গ", "র্ত", "র্ম"});
+        ALTS.put("ল", new String[]{"্ল", "ল্ল"});
+        ALTS.put("শ", new String[]{"শ্র", "শ্ব", "শ্ম", "শ্ল"});
+        ALTS.put("ষ", new String[]{"ষ্ট", "ষ্ঠ", "ষ্ণ"});
+        ALTS.put("স", new String[]{"স্ত", "স্থ", "স্ন", "স্ম", "স্ব", "স্র"});
+        ALTS.put("হ", new String[]{"হ্ম", "হ্র", "হ্ল"});
         ALTS.put("ং", new String[]{"ঙ"});
         ALTS.put("ঃ", new String[]{"ঁ"});
         ALTS.put("ৎ", new String[]{"ত"});

@@ -10,11 +10,17 @@ phonetic, and English. Black-red theme, tiny (~50 KB), no ads, no trackers.
 ## ফিচার / Features
 
 - **বাংলা লেআউট (Gboard-এর মতো):** স্বরবর্ণের সারি অ–ঔ, সব ব্যঞ্জন সামনে
-  (শ ষ স হ ড় ঢ় য় ৎ ং ঃ ক্ষ সহ), কোনো shift লাগে না।
+  (শ ষ স হ ড় ঢ় য় ৎ ং ঃ ্ সহ), কোনো shift লাগে না।
 - **কার-এর সারি:** ব্যঞ্জন চাপলেই উপরের সারি বদলে কার-এর সারি হয় —
   ক চাপলে ক কা কি কী কু কূ কে কৈ কো কৌ। যেটা চাই চাপলেই বসে।
   কৃ পেতে কু চেপে ধরো। স্পেস/যতিচিহ্নে স্বরবর্ণের সারি ফিরে আসে।
-- **যুক্তাক্ষর:** ক চেপে ধরলে সরাসরি ক্ষ; অথবা কার-সারির ক চেপে ধরে ্ নিয়ে ষ।
+- **যুক্তবর্ণ:** যেকোনো ব্যঞ্জন চেপে ধরলেই তার যুক্তবর্ণ আসবে —
+  স চেপে ধরলে স্ত স্থ স্ন স্ম স্ব স্র, ক চেপে ধরলে ক্ষ ক্ক ক্ত ক্র ক্ল।
+  অবস্থা = অ ব স, শ-এর নিচের ্ বাটন, থ, তারপর কার-সারি থেকে স্থা।
+  ্ (হসন্ত) বাটনটা Gboard-এর মতোই শ-এর নিচে সামনেই আছে;
+  ক্ষ পাবে ক চেপে ধরলে, বা ক ্ ষ লিখলে।
+- **ফলা:** জন্য লিখতে জন লিখে র চেপে ধরে ্য নাও (Gboard-এর মতোই)।
+  য/ল/ব/ম চেপে ধরলেও ্য/্ল/্ব/্ম পাবে।
 - **অভ্র ফোনেটিক:** ami = আমি, kemon = কেমন, bhalo = ভালো, bangla = বাংলা।
 - **English QWERTY**, শব্দ সাজেশন (অফলাইন তালিকা), ইমোজি প্যানেল,
   ক্লিপবোর্ড (শুধু ফোনেই থাকে), বাংলা সংখ্যা ০–৯, ৳ সহ চিহ্নের পেজ।
@@ -52,7 +58,7 @@ current keyboard. Later updates arrive in-app from the settings screen.
 ## বানানো / Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 1.1 2` → `~/workspace/your_files/KBoard-1.1.apk`
+- Build: `./build-manual.sh 1.2 3` → `~/workspace/your_files/KBoard-1.2.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).

@@ -96,6 +96,74 @@ public class TestMain {
         ok("alts ড ড়", contains(Core.alternatesFor("ড"), "ড়"));
         ok("alts unknown empty", Core.alternatesFor("X").length == 0);
 
+        // Fola forms (v1.2): র long-press gives ্য first, like Gboard
+        eq("alts র first ্য", "্য", Core.alternatesFor("র")[0]);
+        ok("alts র has ্র", contains(Core.alternatesFor("র"), "্র"));
+        eq("alts য first ্য", "্য", Core.alternatesFor("য")[0]);
+        ok("alts য has য়", contains(Core.alternatesFor("য"), "য়"));
+        eq("alts ল first ্ল", "্ল", Core.alternatesFor("ল")[0]);
+        eq("alts ব first ্ব", "্ব", Core.alternatesFor("ব")[0]);
+        eq("alts ম first ্ম", "্ম", Core.alternatesFor("ম")[0]);
+        eq("জন+্য=জন্য", "জন্য", "জন" + Core.alternatesFor("র")[0]);
+        eq("ক+্য=ক্য", "ক্য", "ক" + Core.alternatesFor("য")[0]);
+        eq("ক+্র=ক্র", "ক্র", "ক" + Core.alternatesFor("র")[1]);
+        eq("ক+্ল=ক্ল", "ক্ল", "ক" + Core.alternatesFor("ল")[0]);
+        eq("স+্ব=স্ব", "স্ব", "স" + Core.alternatesFor("ব")[0]);
+        eq("আ+্ম=আত্ম-like ম্ম", "ম্ম", "ম" + Core.alternatesFor("ম")[0]);
+        // Conjunct popups (v1.2): common যুক্তবর্ণ per consonant
+        for (String c : new String[]{"স্ত", "স্থ", "স্ন", "স্ম", "স্ব", "স্র"})
+            ok("alts স has " + c, contains(Core.alternatesFor("স"), c));
+        for (String c : new String[]{"ক্ষ", "ক্ক", "ক্ত", "ক্র", "ক্ল"})
+            ok("alts ক has " + c, contains(Core.alternatesFor("ক"), c));
+        for (String c : new String[]{"ত্ত", "ত্র"})
+            ok("alts ত has " + c, contains(Core.alternatesFor("ত"), c));
+        for (String c : new String[]{"ন্ত", "ন্দ", "ন্ন"})
+            ok("alts ন has " + c, contains(Core.alternatesFor("ন"), c));
+        for (String c : new String[]{"ম্প", "ম্ব"})
+            ok("alts ম has " + c, contains(Core.alternatesFor("ম"), c));
+        for (String c : new String[]{"র্ক", "র্গ", "র্ত", "র্ম"})
+            ok("alts র has " + c, contains(Core.alternatesFor("র"), c));
+        eq("স+্+থ=স্থ", "স্থ", Core.conjunct("স", "থ"));
+        eq("row5 Gboard hasanta", "স হ ড় ঢ় য় ৎ ং ঃ ্",
+                String.join(" ", Core.BN_ROW5));
+        ok("row5 no ক্ষ key", !contains(Core.BN_ROW5, "ক্ষ"));
+        ok("ক্ষ via ক long-press", contains(Core.alternatesFor("ক"), "ক্ষ"));
+        // অবস্থা via dedicated ্ key: অ ব স ্ থ, then kar row স্থা
+        Core.BnKarState hs = new Core.BnKarState();
+        hs.onTyped("অ"); hs.onTyped("ব"); hs.onTyped("স");
+        hs.onHasanta(); hs.onTyped("থ");
+        eq("অবস্‌থ base স্থ", "স্থ", hs.base());
+        eq("অবস্থা via ্ key", "অবস্থা", "অ" + "ব" + hs.topRow()[1]);
+        hs.reset();
+        // ক্ষ via ক ্ ষ
+        Core.BnKarState xs = new Core.BnKarState();
+        xs.onTyped("ক"); xs.onHasanta(); xs.onTyped("ষ");
+        eq("ক+্+ষ base ক্ষ", "ক্ষ", xs.base());
+        xs.reset();
+        // অবস্থা sequence: অ ব স, hasanta, থ -> স্থ base, kar row স্থা
+        Core.BnKarState os = new Core.BnKarState();
+        os.onTyped("অ"); os.onTyped("ব"); os.onTyped("স");
+        eq("অবস kar base স", "স", os.base());
+        os.onHasanta(); os.onTyped("থ");
+        eq("স্থ kar base", "স্থ", os.base());
+        eq("স্থা kar form", "স্থা", os.topRow()[1]);
+        eq("অবস্থা composed", "অবস্থা", "অ" + "ব" + os.topRow()[1]);
+        os.reset();
+        // অবস্থা via long-press স -> স্থ insert, then kar row
+        Core.BnKarState os2 = new Core.BnKarState();
+        os2.onTyped("ব");
+        os2.onTyped("স্থ");
+        eq("স্থ insert kar base", "স্থ", os2.base());
+        eq("অবস্থা via স্থ", "অবস্থা", "অ" + "ব" + os2.topRow()[1]);
+        os2.reset();
+
+        Core.BnKarState fs = new Core.BnKarState();
+        fs.onTyped("ন");
+        fs.onReplaced("ন" + Core.alternatesFor("র")[0]);  // জন + ্য path
+        eq("ন্য kar base", "ন্য", fs.base());
+        eq("ন্যা kar form", "ন্যা", fs.topRow()[1]);
+        fs.reset();
+
         // Kar row (Gboard-style): forms + state transitions
         String[] karKa = Core.karForms("ক");
         eq("kar row ক", "ক কা কি কী কু কূ কে কৈ কো কৌ", String.join(" ", karKa));
@@ -171,6 +239,13 @@ public class TestMain {
         ok("en words >= 1000", Words.ENGLISH.length >= 1000);
         List<String> s1 = Core.suggest(Words.BENGALI, "আম", 3);
         ok("suggest আম", s1.contains("আমি"));
+        ok("suggest জন->জন্য", Core.suggest(Words.BENGALI, "জন", 3).contains("জন্য"));
+        for (String w : new String[]{"জন্য", "অন্য", "ধন্য", "পণ্য", "বন্য", "শূন্য"})
+            ok("bn word " + w, contains(Words.BENGALI, w));
+        for (String w : new String[]{"অবস্থা", "অবস্থায়", "অবস্থান"})
+            ok("bn word " + w, contains(Words.BENGALI, w));
+        ok("suggest অবস্->অবস্থা",
+                Core.suggest(Words.BENGALI, "অবস্", 3).contains("অবস্থা"));
         List<String> s2 = Core.suggest(Words.ENGLISH, "tha", 3);
         ok("suggest tha", s2.contains("thank") || s2.contains("that") || s2.contains("than"));
         ok("suggest empty prefix", Core.suggest(Words.ENGLISH, "", 3).isEmpty());

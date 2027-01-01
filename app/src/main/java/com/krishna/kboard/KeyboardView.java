@@ -182,7 +182,17 @@ public class KeyboardView extends View {
             rows.add(rowOf("ক","খ","গ","ঘ","ঙ","চ","ছ","জ","ঝ","ঞ"));
             rows.add(rowOf("ট","ঠ","ড","ঢ","ণ","ত","থ","দ","ধ","ন"));
             rows.add(rowOf("প","ফ","ব","ভ","ম","য","র","ল","শ","ষ"));
-            List<Key> r5 = rowOf("স","হ","ড়","ঢ়","য়","ৎ","ং","ঃ","ক্ষ");
+            List<Key> r5 = new ArrayList<>();
+            for (String s : Core.BN_ROW5) {
+                if (s.equals("্")) {
+                    // Visible hasanta key below শ, like Gboard.
+                    Key hk = new Key("◌্");
+                    hk.output = "্";
+                    r5.add(hk);
+                } else {
+                    r5.add(ch(s));
+                }
+            }
             r5.add(new Key("⌫", A_DEL, 1f));
             rows.add(r5);
             rows.add(bottomRow("?১২৩", "বাংলা", "।", true));
@@ -389,7 +399,11 @@ public class KeyboardView extends View {
             float x = Math.min(Math.max(pressed.rect.centerX() - w / 2, dp(2)), getWidth() - w - dp(2));
             float y = Math.max(dp(2), pressed.rect.top - dp(58));
             popupRect = new RectF(x, y, x + w, y + dp(52));
+            // ্য (য-ফলা) is the default on র/য long-press, like Gboard:
+            // long-press and release gives ্য without sliding.
             popupIndex = popupAlts.length / 2;
+            for (int i = 0; i < popupAlts.length; i++)
+                if (popupAlts[i].equals("্য")) popupIndex = i;
             if (listener != null) listener.onPressFeedback();
             invalidate();
         }
@@ -467,6 +481,14 @@ public class KeyboardView extends View {
             if (alt.equals("্")) {
                 listener.onChar(alt);
                 karState.onHasanta();
+            } else if (alt.length() > 1 && alt.startsWith("্")) {
+                // Fola (্য ্র ্ল ্ব ্ম): appends to what is already typed,
+                // e.g. জন + ্য = জন্য. Never replaces the previous letter.
+                listener.onChar(alt);
+                if (karState.karActive())
+                    karState.onReplaced(karState.base() + alt);
+                else
+                    karState.reset();
             } else if (pressed != null && pressed.karForm && karState.karActive()) {
                 // e.g. কৃ from long-press কু, or ক্ষ from long-press ক (kar row)
                 listener.onReplace(karState.base(), alt);
@@ -486,7 +508,12 @@ public class KeyboardView extends View {
         if (listener == null) return;
         switch (k.action) {
             case A_CHAR:
-                if (mode == MODE_BN && !symbols && k.karForm && karState.karActive()) {
+                if (mode == MODE_BN && !symbols && k.output.equals("্")) {
+                    // Dedicated hasanta key: next consonant forms a conjunct.
+                    listener.onChar("্");
+                    karState.onHasanta();
+                    rebuild(); requestLayout();
+                } else if (mode == MODE_BN && !symbols && k.karForm && karState.karActive()) {
                     if (!k.output.equals(karState.base()))
                         listener.onReplace(karState.base(), k.output);
                     karState.reset();
