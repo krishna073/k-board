@@ -42,10 +42,10 @@ echo "=== badging ==="
 "$BT/aapt2" dump badging "$OUT" | grep -q "^targetSdkVersion:'34'" || { echo "FATAL targetSdk"; exit 1; }
 echo "=== permissions ==="
 "$BT/aapt2" dump permissions "$OUT"
-# Permission allowlist: VIBRATE + update-only INTERNET/REQUEST_INSTALL_PACKAGES.
-# INTERNET is used only by the settings app update check; the IME never networks.
+# Permission allowlist: VIBRATE, INTERNET (update check + user-opened GIF
+# search), REQUEST_INSTALL_PACKAGES, RECORD_AUDIO (voice typing on demand).
 UNEXPECTED=$("$BT/aapt2" dump permissions "$OUT" | grep "^uses-permission:" \
-  | grep -vE "android.permission.(VIBRATE|INTERNET|REQUEST_INSTALL_PACKAGES)'" || true)
+  | grep -vE "android.permission.(VIBRATE|INTERNET|REQUEST_INSTALL_PACKAGES|RECORD_AUDIO)'" || true)
 if [ -n "$UNEXPECTED" ]; then
   echo "FATAL: unexpected permission(s):"; echo "$UNEXPECTED"; exit 1
 fi

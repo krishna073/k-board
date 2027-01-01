@@ -286,6 +286,10 @@ public final class Core {
 
         public String base() { return base; }
         public boolean karActive() { return base != null; }
+        /** Gboard-style: while a consonant's kar row shows, the র key itself
+         *  becomes ্য (য-ফলা) — one tap inserts it (জন + ্য = জন্য).
+         *  Space/punctuation/reset returns the key to র. */
+        public String raKeyLabel() { return base != null ? "্য" : "র"; }
         public String[] topRow() {
             return base != null ? karForms(base) : BN_VOWELS.clone();
         }
@@ -371,6 +375,51 @@ public final class Core {
     public static String[] alternatesFor(String key) {
         String[] a = ALTS.get(key);
         return a == null ? new String[0] : a;
+    }
+
+    // ---------- Toolbar / voice / GIF (v1.5) ----------
+    public static final String[] TOOLBAR =
+            {"\u25A6", "\uD83D\uDE0A", "GIF", "\uD83D\uDCCB", "\u2699\uFE0F", "\uD83C\uDFA4"};
+    /** Toolbar shows when there are no suggestions, or when forced via \u25A6. */
+    public static boolean showToolbar(int suggestionCount, boolean forced) {
+        return forced || suggestionCount <= 0;
+    }
+    /** Voice language: Bengali layouts bn-BD, English en-US. Mode: 0 BN,1 Avro,2 EN. */
+    public static String voiceLanguage(int mode) {
+        return mode == 2 ? "en-US" : "bn-BD";
+    }
+    /** Openverse (openly-licensed media, no API key) GIF search URL.
+     *  Anonymous use is rate-limited (about 10 searches/day/IP since
+     *  Dec 2026), so GIF search can run out for the day. */
+    public static String gifSearchUrl(String query) {
+        String q = query == null ? "" : query.trim();
+        StringBuilder enc = new StringBuilder();
+        for (byte b : q.getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+            int c = b & 0xFF;
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')
+                enc.append((char) c);
+            else enc.append('%').append(String.format("%02X", c));
+        }
+        return "https://api.openverse.org/v1/images/?q=" + enc
+                + "&extension=gif&page_size=24&mature=false";
+    }
+    /** Extract direct .gif URLs from an Openverse JSON response. */
+    public static List<String> parseGifUrls(String json) {
+        List<String> out = new ArrayList<>();
+        if (json == null) return out;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"url\"\\s*:\\s*\"(https?://[^\"]+)\"")
+                .matcher(json.replace("\\/", "/"));
+        while (m.find()) {
+            String u = m.group(1).replace("\\/", "/");
+            String low = u.toLowerCase();
+            int q = low.indexOf('?');
+            String path = q >= 0 ? low.substring(0, q) : low;
+            if (path.endsWith(".gif") && !out.contains(u)) out.add(u);
+            if (out.size() >= 24) break;
+        }
+        return out;
     }
 
     // ---------- Suggestions ----------

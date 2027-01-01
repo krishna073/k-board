@@ -22,7 +22,8 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** K Board input method: Bengali / Avro phonetic / English, 100% offline. */
+/** K Board input method: Bengali / Avro / English. Typing is offline;
+ *  network only for user-opened GIF search; voice via Android recognizer. */
 public class KBoardService extends InputMethodService implements KeyboardView.Listener {
     static final String PREFS = "kboard";
     private KeyboardView keyboard;
@@ -377,5 +378,317 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             panelContent.addView(clear);
         }
         showPanel();
+    }
+
+    // ---------- toolbar: menu / settings / voice / GIF (v1.5) ----------
+    private android.speech.SpeechRecognizer recognizer;
+
+    @Override public void onMenu() {
+        if (panelContent == null) return;
+        panelContent.removeAllViews();
+        panelContent.setBackgroundColor(darkTheme() ? 0xFF0A0A0A : 0xFFF2F2F2);
+        panelHeader("মেনু");
+        String[] names = {"বাংলা লেআউট", "অভ্র ফোনেটিক", "English"};
+        for (int i = 0; i < names.length; i++) {
+            final int m = i;
+            Button b = new Button(this);
+            b.setText((mode == m ? "✓ " : "") + names[i]);
+            b.setOnClickListener(v -> {
+                commitAvro();
+                mode = m;
+                prefs().edit().putInt("layout", mode).apply();
+                if (keyboard != null) { keyboard.setMode(mode); keyboard.requestLayout(); }
+                hidePanel(); updateSuggestions();
+            });
+            panelContent.addView(b);
+        }
+        Button theme = new Button(this);
+        theme.setText(darkTheme() ? "সাদা থিম করো" : "কালো-লাল থিম করো");
+        theme.setOnClickListener(v -> {
+            boolean d = !darkTheme();
+            prefs().edit().putBoolean("dark", d).apply();
+            if (keyboard != null) keyboard.setDark(d);
+            if (container != null)
+                container.setBackgroundColor(d ? 0xFF0A0A0A : 0xFFF2F2F2);
+            onMenu();
+        });
+        panelContent.addView(theme);
+        Button settings = new Button(this);
+        settings.setText("⚙️ K Board সেটিংস");
+        settings.setOnClickListener(v -> onSettings());
+        panelContent.addView(settings);
+        showPanel();
+    }
+
+    @Override public void onSettings() {
+        try {
+            android.content.Intent i = new android.content.Intent(this, MainActivity.class);
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) { toast("সেটিংস খোলা যায়নি।"); }
+    }
+
+    private void toast(String msg) {
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    @Override public void onVoice() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // An IME cannot request permissions; the settings activity does.
+            toast("ভয়েস টাইপিংয়ের জন্য মাইক্রোফোনের অনুমতি দাও, তারপর আবার 🎤 চাপো।");
+            try {
+                android.content.Intent i = new android.content.Intent(this, MainActivity.class);
+                i.putExtra("request_mic", true);
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception ignored) {}
+            return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            toast("এই ফোনে ভয়েস টাইপিংয়ের সার্ভিস পাওয়া যাচ্ছে না।");
+            return;
+        }
+        try {
+            if (recognizer != null) recognizer.destroy();
+            recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+                public void onReadyForSpeech(android.os.Bundle p) { toast("বলো… শুনছি 🎤"); }
+                public void onBeginningOfSpeech() {}
+                public void onRmsChanged(float v) {}
+                public void onBufferReceived(byte[] b) {}
+                public void onEndOfSpeech() {}
+                public void onError(int error) {
+                    toast("শোনা যায়নি। আবার 🎤 চেপে বলো।");
+                }
+                public void onResults(android.os.Bundle results) {
+                    java.util.ArrayList<String> list = results.getStringArrayList(
+                            android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (list != null && !list.isEmpty() && !list.get(0).trim().isEmpty()) {
+                        commitAvro();
+                        InputConnection c = ic();
+                        if (c != null) c.commitText(list.get(0).trim() + " ", 1);
+                        updateSuggestions();
+                    } else {
+                        toast("কিছু শোনা যায়নি।");
+                    }
+                }
+                public void onPartialResults(android.os.Bundle p) {}
+                public void onEvent(int t, android.os.Bundle p) {}
+            });
+            android.content.Intent i = new android.content.Intent(
+                    android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,
+                    Core.voiceLanguage(mode));
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            recognizer.startListening(i);
+        } catch (Exception e) {
+            toast("ভয়েস টাইপিং শুরু করা যায়নি।");
+        }
+    }
+
+    @Override public void onDestroy() {
+        if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+        super.onDestroy();
+    }
+
+    // ---------- GIF panel (Openverse, no key; anonymous rate-limited) ----------
+    @Override public void onGif() {
+        if (panelContent == null) return;
+        panelContent.removeAllViews();
+        panelContent.setBackgroundColor(darkTheme() ? 0xFF0A0A0A : 0xFFF2F2F2);
+        panelHeader("GIF");
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        final android.widget.EditText query = new android.widget.EditText(this);
+        query.setHint("GIF খুঁজো… যেমন cat, happy");
+        query.setTextColor(darkTheme() ? Color.WHITE : Color.BLACK);
+        query.setHintTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
+        query.setSingleLine(true);
+        Button go = new Button(this);
+        go.setText("খুঁজো");
+        bar.addView(query, new LinearLayout.LayoutParams(0, -2, 1f));
+        bar.addView(go);
+        panelContent.addView(bar);
+        final TextView status = new TextView(this);
+        status.setText("ইন্টারনেট লাগবে। GIF আসে Openverse থেকে (খোলা লাইসেন্সের ছবি); "
+                + "দিনে কয়েকবারের বেশি খোঁজা নাও যেতে পারে।");
+        status.setTextColor(darkTheme() ? 0xFFAAAAAA : 0xFF555555);
+        status.setPadding(dp(16), dp(8), dp(16), dp(8));
+        panelContent.addView(status);
+        final GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(3);
+        panelContent.addView(grid);
+        go.setOnClickListener(v -> searchGifs(query.getText().toString(), status, grid));
+        query.setOnEditorActionListener((v, actionId, event) -> {
+            searchGifs(query.getText().toString(), status, grid);
+            return true;
+        });
+        showPanel();
+    }
+
+    private String httpGet(String url) throws Exception {
+        java.net.HttpURLConnection conn =
+                (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(20000);
+        conn.setRequestProperty("User-Agent", "KBoard/" + Version.NAME);
+        int code = conn.getResponseCode();
+        java.io.InputStream in = code >= 200 && code < 300
+                ? conn.getInputStream() : conn.getErrorStream();
+        StringBuilder sb = new StringBuilder();
+        if (in != null) {
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(in, "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+            r.close();
+        }
+        conn.disconnect();
+        if (code == 429) throw new Exception("rate");
+        if (code < 200 || code >= 300) throw new Exception("http" + code);
+        return sb.toString();
+    }
+
+    private byte[] httpBytes(String url) throws Exception {
+        java.net.HttpURLConnection conn =
+                (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(30000);
+        conn.setRequestProperty("User-Agent", "KBoard/" + Version.NAME);
+        if (conn.getResponseCode() != 200) throw new Exception("http");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        java.io.InputStream in = conn.getInputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            out.write(buf, 0, n);
+            if (out.size() > 8 * 1024 * 1024) throw new Exception("big");
+        }
+        in.close(); conn.disconnect();
+        return out.toByteArray();
+    }
+
+    private void searchGifs(final String q, final TextView status, final GridLayout grid) {
+        if (q == null || q.trim().isEmpty()) { status.setText("আগে কিছু লিখে খুঁজো।"); return; }
+        status.setText("খুঁজছি…");
+        grid.removeAllViews();
+        new Thread(() -> {
+            try {
+                String json = httpGet(Core.gifSearchUrl(q));
+                final List<String> urls = Core.parseGifUrls(json);
+                runOnUiThread(() -> {
+                    if (urls.isEmpty()) {
+                        status.setText("কোনো GIF পাওয়া যায়নি। অন্য শব্দে খুঁজো।");
+                        return;
+                    }
+                    status.setText(urls.size() + "টা GIF পেয়েছি — যেটা চাই চাপো।");
+                    for (String url : urls) addGifCell(url, grid, status);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("rate".equals(e.getMessage())
+                        ? "আজকের GIF খোঁজার সীমা শেষ (বিনামূল্যের সার্ভিস)। পরে আবার চেষ্টা করো।"
+                        : "GIF আনা যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করো।"));
+            }
+        }).start();
+    }
+
+    private void runOnUiThread(Runnable r) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+    }
+
+    private void addGifCell(final String url, GridLayout grid, final TextView status) {
+        final android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        iv.setBackgroundColor(darkTheme() ? 0xFF262626 : 0xFFDDDDDD);
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+        lp.width = 0; lp.height = dp(110);
+        lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        grid.addView(iv, lp);
+        iv.setOnClickListener(v -> sendGif(url, status));
+        new Thread(() -> {
+            try {
+                byte[] bytes = httpBytes(url);
+                runOnUiThread(() -> {
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 28) {
+                            android.graphics.drawable.AnimatedImageDrawable d =
+                                    (android.graphics.drawable.AnimatedImageDrawable)
+                                    android.graphics.ImageDecoder.decodeDrawable(
+                                            android.graphics.ImageDecoder.createSource(
+                                                    java.nio.ByteBuffer.wrap(bytes)));
+                            iv.setImageDrawable(d);
+                            d.start();
+                        } else {
+                            iv.setImageBitmap(android.graphics.BitmapFactory
+                                    .decodeByteArray(bytes, 0, bytes.length));
+                        }
+                    } catch (Exception ignored) {}
+                });
+            } catch (Exception ignored) {}
+        }).start();
+    }
+
+    /** Tap GIF: insert into the editor if it accepts image/gif,
+     *  otherwise open the Android share sheet with the GIF file. */
+    private void sendGif(final String url, final TextView status) {
+        status.setText("GIF পাঠাচ্ছি…");
+        new Thread(() -> {
+            try {
+                byte[] bytes = httpBytes(url);
+                java.io.File dest = ApkProvider.gifFile(this);
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(dest);
+                fos.write(bytes); fos.close();
+                runOnUiThread(() -> {
+                    boolean inserted = false;
+                    try {
+                        InputConnection c = ic();
+                        EditorInfo info = getCurrentInputEditorInfo();
+                        if (c != null && info != null
+                                && android.os.Build.VERSION.SDK_INT >= 25
+                                && info.contentMimeTypes != null) {
+                            for (String mime : info.contentMimeTypes) {
+                                if (mime != null && (mime.equals("image/gif")
+                                        || mime.equals("image/*"))) {
+                                    android.view.inputmethod.InputContentInfo content =
+                                            new android.view.inputmethod.InputContentInfo(
+                                                    ApkProvider.gifUri(),
+                                                    new android.content.ClipDescription(
+                                                            "GIF", new String[]{"image/gif"}),
+                                                    null);
+                                    inserted = c.commitContent(content,
+                                            InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                                            null);
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                    if (inserted) {
+                        hidePanel();
+                    } else {
+                        try {
+                            android.content.Intent share = new android.content.Intent(
+                                    android.content.Intent.ACTION_SEND);
+                            share.setType("image/gif");
+                            share.putExtra(android.content.Intent.EXTRA_STREAM,
+                                    ApkProvider.gifUri());
+                            share.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            android.content.Intent chooser = android.content.Intent
+                                    .createChooser(share, "GIF পাঠাও");
+                            chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(chooser);
+                        } catch (Exception e) {
+                            status.setText("GIF পাঠানো যায়নি।");
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("GIF নামানো যায়নি। আবার চেষ্টা করো।"));
+            }
+        }).start();
     }
 }

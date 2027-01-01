@@ -157,6 +157,21 @@ public class TestMain {
         eq("অবস্থা via স্থ", "অবস্থা", "অ" + "ব" + os2.topRow()[1]);
         os2.reset();
 
+        // v1.5: র key becomes ্য while kar row shows (Gboard-style)
+        Core.BnKarState ys = new Core.BnKarState();
+        eq("র key at start", "র", ys.raKeyLabel());
+        ys.onTyped("জ"); ys.onTyped("ন");
+        eq("র key becomes ্য after জন", "্য", ys.raKeyLabel());
+        eq("জন + tap ্য key = জন্য", "জন্য", "জন" + ys.raKeyLabel());
+        ys.onReplaced("ন" + ys.raKeyLabel());
+        eq("ন্য base after ্য tap", "ন্য", ys.base());
+        ys.reset();  // space path
+        eq("র key back after space", "র", ys.raKeyLabel());
+        ys.onTyped("ক"); ys.onTyped("।");
+        eq("র key back after punct", "র", ys.raKeyLabel());
+        ys.onTyped("অ");
+        eq("র key stays র after vowel", "র", ys.raKeyLabel());
+
         Core.BnKarState fs = new Core.BnKarState();
         fs.onTyped("ন");
         fs.onReplaced("ন" + Core.alternatesFor("র")[0]);  // জন + ্য path
@@ -214,6 +229,28 @@ public class TestMain {
         ks.onReplaced("শ্র");  // conjunct alternate still awaits kar
         eq("শ্র kar base", "শ্র", ks.base());
         ks.reset();
+
+        // Toolbar / voice / GIF (v1.5)
+        ok("toolbar buttons 6", Core.TOOLBAR.length == 6);
+        eq("toolbar GIF label", "GIF", Core.TOOLBAR[2]);
+        ok("toolbar when no suggestions", Core.showToolbar(0, false));
+        ok("suggestions replace toolbar", !Core.showToolbar(3, false));
+        ok("menu forces toolbar", Core.showToolbar(3, true));
+        eq("voice bn layout", "bn-BD", Core.voiceLanguage(0));
+        eq("voice avro layout", "bn-BD", Core.voiceLanguage(1));
+        eq("voice english layout", "en-US", Core.voiceLanguage(2));
+        eq("gif url", "https://api.openverse.org/v1/images/?q=happy%20cat"
+                + "&extension=gif&page_size=24&mature=false",
+                Core.gifSearchUrl("happy cat"));
+        String fixture = "{\"results\":[{\"url\":\"https://x.org/a.gif\"},"
+                + "{\"url\":\"https:\\/\\/y.org\\/b.gif?size=1\"},"
+                + "{\"url\":\"https://x.org/c.jpg\"},"
+                + "{\"thumbnail\":\"https://x.org/t.gif\"}]}";
+        ok("gif parse count 2", Core.parseGifUrls(fixture).size() == 2);
+        eq("gif parse first", "https://x.org/a.gif", Core.parseGifUrls(fixture).get(0));
+        eq("gif parse escaped", "https://y.org/b.gif?size=1",
+                Core.parseGifUrls(fixture).get(1));
+        ok("gif parse empty", Core.parseGifUrls("{}").isEmpty());
 
         // Update version comparison / parsing
         ok("isNewer 1.2>1.1", UpdateCheck.isNewer("1.2", "1.1"));

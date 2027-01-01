@@ -26,6 +26,10 @@ public class KeyboardView extends View {
         void onGlobe();
         void onEmoji();
         void onClipboard();
+        void onMenu();
+        void onGif();
+        void onSettings();
+        void onVoice();
         void onSuggestion(String word);
         void onReplace(String oldText, String newText);
         void onCursorMove(int dir);
@@ -56,6 +60,7 @@ public class KeyboardView extends View {
     private boolean dark = true;
     private List<List<Key>> rows = new ArrayList<>();
     private List<String> suggestions = new ArrayList<>();
+    private boolean toolbarForced = false;
     private Key pressed;
     private String[] popupAlts;
     private int popupIndex = -1;
@@ -91,14 +96,25 @@ public class KeyboardView extends View {
     }
     public void setSuggestions(List<String> s) {
         suggestions = s == null ? new ArrayList<>() : s;
+        if (!suggestions.isEmpty()) toolbarForced = false;
         invalidate();
     }
+    public boolean toolbarVisible() {
+        return Core.showToolbar(suggestions.size(), toolbarForced);
+    }
+    /** For tests/screenshots: force the Gboard-style toolbar row. */
+    public void debugShowToolbar() { toolbarForced = true; invalidate(); }
 
     /** For tests/screenshots: show kar row for a base consonant. */
     public void debugShowKarRow(String base) {
         karState.reset(); karState.onTyped(base); rebuild(); invalidate();
     }
     public String debugKarBase() { return karState.base(); }
+    /** For tests: label of the র/্য key (row প ফ ব ভ ম য [র|্য] ল শ ষ). */
+    public String debugRaKeyLabel() {
+        return rows.size() > 3 && rows.get(3).size() > 6
+                ? rows.get(3).get(6).label : null;
+    }
     /** For tests: currently selected long-press alternate, or null. */
     public String debugPopupSelected() {
         return popupAlts != null && popupIndex >= 0 ? popupAlts[popupIndex] : null;
@@ -192,7 +208,15 @@ public class KeyboardView extends View {
             rows.add(top);
             rows.add(rowOf("ক","খ","গ","ঘ","ঙ","চ","ছ","জ","ঝ","ঞ"));
             rows.add(rowOf("ট","ঠ","ড","ঢ","ণ","ত","থ","দ","ধ","ন"));
-            rows.add(rowOf("প","ফ","ব","ভ","ম","য","র","ল","শ","ষ"));
+            // Gboard-style: after a consonant (kar row showing) the র key
+            // itself becomes ্য — one tap gives য-ফলা, no long-press.
+            // Long-press popup stays as fallback (্য first, then ্র…).
+            List<Key> r4 = rowOf("প","ফ","ব","ভ","ম","য");
+            Key raKey = new Key(karState.raKeyLabel());
+            raKey.alts = Core.alternatesFor("র");
+            r4.add(raKey);
+            r4.addAll(rowOf("ল","শ","ষ"));
+            rows.add(r4);
             List<Key> r5 = new ArrayList<>();
             for (String s : Core.BN_ROW5) {
                 if (s.equals("্")) {
@@ -304,27 +328,35 @@ public class KeyboardView extends View {
         bg.setColor(bgColor);
         canvas.drawRect(0, 0, getWidth(), getHeight(), bg);
 
-        // Suggestion strip
-        float stripW = getWidth() - dp(52);
-        textPaint.setColor(textColor);
-        textPaint.setTextSize(dp(20));
-        Paint.FontMetrics fm = textPaint.getFontMetrics();
-        float baseY = stripH() / 2 - (fm.ascent + fm.descent) / 2;
-        for (int i = 0; i < 3; i++) {
-            float cx = stripW * (i + 0.5f) / 3f;
-            if (i < suggestions.size()) {
-                if (i == 0) textPaint.setColor(0xFFE5252A); else textPaint.setColor(textColor);
-                drawFitted(canvas, suggestions.get(i), cx, stripH() / 2,
-                        stripW / 3f - dp(10), dp(20));
+        // Top row: Gboard-style toolbar (menu/emoji/GIF/clipboard/
+        // settings/voice), replaced by suggestion words while typing.
+        if (toolbarVisible()) {
+            float cell = getWidth() / (float) Core.TOOLBAR.length;
+            for (int i = 0; i < Core.TOOLBAR.length; i++) {
+                textPaint.setColor(textColor);
+                drawFitted(canvas, Core.TOOLBAR[i], cell * (i + 0.5f),
+                        stripH() / 2, cell - dp(8),
+                        Core.TOOLBAR[i].equals("GIF") ? dp(17) : dp(21));
             }
-            if (i > 0) {
-                subPaint.setColor(subColor);
-                canvas.drawRect(stripW * i / 3f, dp(10), stripW * i / 3f + 1, stripH() - dp(10), subPaint);
+        } else {
+            float menuW = dp(52);
+            textPaint.setColor(textColor);
+            drawFitted(canvas, "\u25A6", menuW / 2, stripH() / 2, menuW - dp(8), dp(21));
+            float stripW = getWidth() - menuW;
+            for (int i = 0; i < 3; i++) {
+                float cx = menuW + stripW * (i + 0.5f) / 3f;
+                if (i < suggestions.size()) {
+                    textPaint.setColor(i == 0 ? 0xFFE5252A : textColor);
+                    drawFitted(canvas, suggestions.get(i), cx, stripH() / 2,
+                            stripW / 3f - dp(10), dp(20));
+                }
+                if (i > 0) {
+                    subPaint.setColor(subColor);
+                    canvas.drawRect(menuW + stripW * i / 3f, dp(10),
+                            menuW + stripW * i / 3f + 1, stripH() - dp(10), subPaint);
+                }
             }
         }
-        textPaint.setColor(textColor);
-        textPaint.setTextSize(dp(20));
-        canvas.drawText("📋", getWidth() - dp(26), baseY, textPaint);
 
         // Keys
         for (List<Key> row : rows) {
@@ -437,12 +469,24 @@ public class KeyboardView extends View {
                 downX = x; downY = y; lastSpaceX = x;
                 longFired = false; spaceSwiped = false;
                 if (y < stripH()) {
-                    karState.reset(); rebuild();
                     if (listener != null) listener.onPressFeedback();
-                    if (x > getWidth() - dp(52)) {
-                        if (listener != null) listener.onClipboard();
+                    if (toolbarVisible()) {
+                        int idx = (int) (x / (getWidth() / (float) Core.TOOLBAR.length));
+                        if (listener != null) {
+                            switch (Math.max(0, Math.min(5, idx))) {
+                                case 0: listener.onMenu(); break;
+                                case 1: karState.reset(); rebuild(); listener.onEmoji(); break;
+                                case 2: listener.onGif(); break;
+                                case 3: karState.reset(); rebuild(); listener.onClipboard(); break;
+                                case 4: listener.onSettings(); break;
+                                default: listener.onVoice(); break;
+                            }
+                        }
+                    } else if (x < dp(52)) {
+                        toolbarForced = true; invalidate();
                     } else {
-                        int idx = (int) (x / ((getWidth() - dp(52)) / 3f));
+                        karState.reset(); rebuild();
+                        int idx = (int) ((x - dp(52)) / ((getWidth() - dp(52)) / 3f));
                         if (idx >= 0 && idx < suggestions.size() && listener != null)
                             listener.onSuggestion(suggestions.get(idx));
                     }
@@ -544,6 +588,13 @@ public class KeyboardView extends View {
                     // Dedicated hasanta key: next consonant forms a conjunct.
                     listener.onChar("্");
                     karState.onHasanta();
+                    rebuild(); requestLayout();
+                } else if (mode == MODE_BN && !symbols && k.output.equals("্য")
+                        && karState.karActive()) {
+                    // র key turned into ্য: appends like the fola alternate,
+                    // e.g. জন + ্য = জন্য. Never replaces the previous letter.
+                    listener.onChar("্য");
+                    karState.onReplaced(karState.base() + "্য");
                     rebuild(); requestLayout();
                 } else if (mode == MODE_BN && !symbols && k.karForm && karState.karActive()) {
                     if (!k.output.equals(karState.base()))

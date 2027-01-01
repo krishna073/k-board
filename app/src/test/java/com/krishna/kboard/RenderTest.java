@@ -23,7 +23,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build5/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build6/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -113,6 +113,10 @@ public class RenderTest {
             public void onGlobe() {}
             public void onEmoji() {}
             public void onClipboard() {}
+            public void onMenu() {}
+            public void onGif() {}
+            public void onSettings() {}
+            public void onVoice() {}
             public void onSuggestion(String w) {}
             public void onReplace(String o, String n) { typed.add(n); }
             public void onCursorMove(int d) {}
@@ -168,6 +172,74 @@ public class RenderTest {
         kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP,
                 saX - 108 * d, saY, 0));
         assertEquals(Arrays.asList("স্থ"), typed);
+    }
+
+    /** v1.5: after a consonant the র key itself becomes ্য (Gboard-style);
+     *  one tap inserts য-ফলা. জন + tap = জন্য; space returns key to র. */
+    @Test public void raKeyBecomesYaFolaAfterConsonant() throws Exception {
+        KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
+        kv.setDark(true);
+        kv.setMode(KeyboardView.MODE_BN);
+        final List<String> typed = new ArrayList<>();
+        kv.setListener(new KeyboardView.Listener() {
+            public void onChar(String t) { typed.add(t); }
+            public void onDelete() {}
+            public void onSpace() { typed.add(" "); }
+            public void onEnter() {}
+            public void onGlobe() {}
+            public void onEmoji() {}
+            public void onClipboard() {}
+            public void onMenu() {}
+            public void onGif() {}
+            public void onSettings() {}
+            public void onVoice() {}
+            public void onSuggestion(String w) {}
+            public void onReplace(String o, String n) { typed.add(n); }
+            public void onCursorMove(int d) {}
+            public void onPressFeedback() {}
+        });
+        float d = kv.getResources().getDisplayMetrics().density;
+        int w = (int) (412 * d);
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        assertEquals("র", kv.debugRaKeyLabel());
+
+        // জন typed: kar row for ন shows, র key is now ্য.
+        kv.debugShowKarRow("ন");
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        assertEquals("্য", kv.debugRaKeyLabel());
+        kv.setSuggestions(Arrays.asList("জন্য", "জন্মদিন"));
+        renderView(kv, 412, "kboard-ya.png");
+
+        // Single tap on the ্য key (row প ফ ব ভ ম য [্য], col 6).
+        float yaX = 267 * d, yaY = 230 * d;
+        long t = 2000;
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, yaX, yaY, 0));
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, yaX, yaY, 0));
+        assertEquals(Arrays.asList("্য"), typed);
+        assertEquals("জন্য", "জন" + typed.get(0));
+
+        // Space resets: key returns to র.
+        float spX = 206 * d, spY = 334 * d;
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, spX, spY, 0));
+        kv.dispatchTouchEvent(MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, spX, spY, 0));
+        assertEquals("র", kv.debugRaKeyLabel());
+    }
+
+    @Test public void toolbarRowRendersAndSuggestionsReplaceIt() throws Exception {
+        KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
+        kv.setDark(true);
+        kv.setMode(KeyboardView.MODE_BN);
+        kv.setSuggestions(new ArrayList<String>());
+        assertTrue(kv.toolbarVisible());
+        renderView(kv, 412, "kboard-toolbar.png");
+        kv.setSuggestions(Arrays.asList("জন্য", "জন্মদিন"));
+        assertFalse(kv.toolbarVisible());
+        kv.debugShowToolbar();
+        assertTrue(kv.toolbarVisible());
     }
 
     @Test public void avroThroughServiceBufferLogic() {

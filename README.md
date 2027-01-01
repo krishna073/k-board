@@ -19,7 +19,8 @@ phonetic, and English. Black-red theme, tiny (~50 KB), no ads, no trackers.
   অবস্থা = অ ব স, শ-এর নিচের ্ বাটন, থ, তারপর কার-সারি থেকে স্থা।
   ্ (হসন্ত) বাটনটা Gboard-এর মতোই শ-এর নিচে সামনেই আছে;
   ক্ষ পাবে ক চেপে ধরলে, বা ক ্ ষ লিখলে।
-- **ফলা:** জন্য লিখতে জন লিখে র চেপে ধরে ্য নাও (Gboard-এর মতোই)।
+- **ফলা:** জন্য লিখতে জন লিখলেই র বাটন ্য হয়ে যাবে, এক চাপেই বসবে
+  (Gboard-এর মতোই)। র চেপে ধরলেও ্য/্র পাবে।
   য/ল/ব/ম চেপে ধরলেও ্য/্ল/্ব/্ম পাবে।
 - **অভ্র ফোনেটিক:** ami = আমি, kemon = কেমন, bhalo = ভালো, bangla = বাংলা।
 - **English QWERTY**, শব্দ সাজেশন (অফলাইন তালিকা), ইমোজি প্যানেল,
@@ -29,21 +30,22 @@ phonetic, and English. Black-red theme, tiny (~50 KB), no ads, no trackers.
 
 ## গোপনীয়তা / Privacy
 
-কিবোর্ডটা টাইপ করার সময় **কখনোই ইন্টারনেটে যায় না** — যা টাইপ করো তা
-ফোনের বাইরে যেতেই পারে না। কোনো analytics/tracker নেই।
+তুমি যা টাইপ করো তা **কখনোই ইন্টারনেটে যায় না**। কোনো analytics/tracker নেই।
 
-ইন্টারনেট permission শুধু সেটিংস অ্যাপটা খুললে GitHub-এ নতুন সংস্করণ
-আছে কিনা দেখার জন্য (auto-update)। কোনো লেখা পাঠানো হয় না।
-কাজ পুরো শেষ হলে শেষ সংস্করণে ইন্টারনেট permission সরিয়ে পুরোপুরি
-অফলাইন করে দেওয়া হবে।
+ইন্টারনেট শুধু দুই কাজে: সেটিংস অ্যাপে GitHub-এ আপডেট দেখা, আর তুমি GIF
+প্যানেল খুলে খুঁজলে (খোঁজার শব্দটা Openverse-এ যায়)। 🎤 ভয়েসে তোমার গলা
+Android-এর ভয়েস সার্ভিসে যায় লেখা বানাতে — সেই সার্ভিস Google-এর হতে পারে
+এবং ইন্টারনেট ব্যবহার করতে পারে; K Board নিজে গলা জমায় বা পাঠায় না।
 
-The keyboard (IME) itself never makes network calls while typing and sends
-nothing about typed text. Internet is used only by the settings app to check
-GitHub Releases for updates. The final version will remove the internet
-permission and go fully offline.
+Typed text never leaves the phone. Internet is used only for the settings
+app's update check and for GIF search when you open the GIF panel (the
+search words go to Openverse). Voice typing sends audio to Android's speech
+recognizer service (which may be Google's and may use the internet);
+K Board itself stores or sends no audio.
 
-Permissions: `VIBRATE`, `INTERNET` (update check only),
-`REQUEST_INSTALL_PACKAGES` (install the downloaded update).
+Permissions: `VIBRATE`, `INTERNET` (update check + GIF search),
+`REQUEST_INSTALL_PACKAGES` (install the downloaded update),
+`RECORD_AUDIO` (voice typing, asked at first use).
 
 ## ইনস্টল / Install
 
@@ -58,7 +60,7 @@ current keyboard. Later updates arrive in-app from the settings screen.
 ## বানানো / Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 1.4 5` → `~/workspace/your_files/KBoard-1.4.apk`
+- Build: `./build-manual.sh 1.5 6` → `~/workspace/your_files/KBoard-1.5.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).
