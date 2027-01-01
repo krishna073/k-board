@@ -58,6 +58,10 @@ public class KeyboardView extends View {
     private boolean shifted = false, capsLock = false;
     private final Core.BnKarState karState = new Core.BnKarState();
     private boolean dark = true;
+    // Gboard "Key borders" (v2.0): ON = rounded box per key with gaps;
+    // OFF = flat letters on the background (bottom-row pills stay,
+    // like Gboard). Default ON so Krishna sees it after updating.
+    private boolean keyBorders = true;
     private List<List<Key>> rows = new ArrayList<>();
     private List<String> suggestions = new ArrayList<>();
     private boolean toolbarForced = false;
@@ -92,6 +96,8 @@ public class KeyboardView extends View {
     public void setListener(Listener l) { listener = l; }
     public int getMode() { return mode; }
     public void setDark(boolean d) { dark = d; invalidate(); }
+    public void setKeyBorders(boolean b) { keyBorders = b; invalidate(); }
+    public boolean isKeyBorders() { return keyBorders; }
 
     public void setMode(int m) {
         mode = m; symPage = 0; shifted = false; capsLock = false; karState.reset();
@@ -384,7 +390,7 @@ public class KeyboardView extends View {
     // ---------- drawing ----------
     @Override protected void onDraw(Canvas canvas) {
         int bgColor = dark ? 0xFF0A0A0A : 0xFFF2F2F2;
-        int keyColor = dark ? 0xFF1C1C1C : 0xFFFFFFFF;
+        int keyColor = dark ? 0xFF232323 : 0xFFFFFFFF;
         int specialColor = dark ? 0xFF262626 : 0xFFDDDDDD;
         int textColor = dark ? 0xFFEEEEEE : 0xFF111111;
         int subColor = dark ? 0xFF888888 : 0xFF777777;
@@ -430,11 +436,24 @@ public class KeyboardView extends View {
                 if (k.action == -1) continue;
                 boolean special = k.action != A_CHAR;
                 boolean active = (k.action == A_SHIFT && (shifted || capsLock));
-                keyPaint.setColor(k == pressed ? (dark ? 0xFF3A3A3A : 0xFFCCCCCC)
-                        : active ? 0xFFE5252A
-                        : k.action == A_ENTER ? 0xFFE5252A
-                        : special ? specialColor : keyColor);
-                canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
+                boolean bottomPill = k.action == A_SPACE || k.action == A_SYM
+                        || k.action == A_ENTER;
+                if (keyBorders || bottomPill || k == pressed || active) {
+                    keyPaint.setStyle(Paint.Style.FILL);
+                    keyPaint.setColor(k == pressed ? (dark ? 0xFF3A3A3A : 0xFFCCCCCC)
+                            : active ? 0xFFE5252A
+                            : k.action == A_ENTER ? 0xFFE5252A
+                            : special ? specialColor : keyColor);
+                    canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
+                    if (keyBorders && k != pressed && !active
+                            && k.action != A_ENTER) {
+                        keyPaint.setStyle(Paint.Style.STROKE);
+                        keyPaint.setStrokeWidth(dp(1));
+                        keyPaint.setColor(dark ? 0xFF383838 : 0xFFCCCCCC);
+                        canvas.drawRoundRect(k.rect, dp(9), dp(9), keyPaint);
+                        keyPaint.setStyle(Paint.Style.FILL);
+                    }
+                }
                 textPaint.setColor(k.action == A_ENTER || active ? 0xFFFFFFFF : textColor);
                 // ~25sp semibold letters (demo B, trimmed for Gboard
                 // height); wide labels (?১২৩, English) start smaller,

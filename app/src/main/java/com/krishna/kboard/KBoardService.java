@@ -61,6 +61,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
 
     private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
     private boolean darkTheme() { return prefs().getBoolean("dark", true); }
+    private boolean keyBorders() { return prefs().getBoolean("key_borders", true); }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -105,6 +106,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
         keyboard = new KeyboardView(this);
         keyboard.setListener(this);
         keyboard.setDark(darkTheme());
+        keyboard.setKeyBorders(keyBorders());
         keyboard.setMode(mode);
 
         container.addView(panel, new LinearLayout.LayoutParams(-1, dp(330)));
@@ -126,6 +128,7 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
                  variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         if (keyboard != null) {
             keyboard.setDark(darkTheme());
+            keyboard.setKeyBorders(keyBorders());
             keyboard.setMode(mode);
             updateSuggestions();
         }
@@ -481,6 +484,15 @@ public class KBoardService extends InputMethodService implements KeyboardView.Li
             onMenu();
         });
         panelContent.addView(theme);
+        Button borders = new Button(this);
+        borders.setText(keyBorders() ? "কী বর্ডার: চালু" : "কী বর্ডার: বন্ধ");
+        borders.setOnClickListener(v -> {
+            boolean b = !keyBorders();
+            prefs().edit().putBoolean("key_borders", b).apply();
+            if (keyboard != null) keyboard.setKeyBorders(b);
+            onMenu();
+        });
+        panelContent.addView(borders);
         Button settings = new Button(this);
         settings.setText("⚙️ K Board সেটিংস");
         settings.setOnClickListener(v -> onSettings());

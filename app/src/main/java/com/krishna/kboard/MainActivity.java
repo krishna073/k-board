@@ -88,6 +88,13 @@ public class MainActivity extends Activity {
         haptics.setOnCheckedChangeListener((b, checked) ->
                 prefs().edit().putBoolean("haptics", checked).apply());
         root.addView(haptics);
+        Switch borders = new Switch(this);
+        borders.setText("কী বর্ডার");
+        borders.setTextColor(fg);
+        borders.setChecked(prefs().getBoolean("key_borders", true));
+        borders.setOnCheckedChangeListener((b, checked) ->
+                prefs().edit().putBoolean("key_borders", checked).apply());
+        root.addView(borders);
 
         root.addView(text("আপডেট", 18, fg, true));
         Button update = new Button(this);

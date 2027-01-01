@@ -5,6 +5,9 @@ import android.graphics.Canvas;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
+import android.widget.Switch;
+import android.view.ViewGroup;
+import android.content.SharedPreferences;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -23,7 +26,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w412dp-h915dp-xxhdpi",
-        manifest = "/home/hatch/workspace/k-board-app/.build/build9/AndroidManifest.xml",
+        manifest = "/home/hatch/workspace/k-board-app/.build/build11/AndroidManifest.xml",
         resourceDir = "/home/hatch/workspace/k-board-app/app/src/main/res")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
@@ -470,5 +473,74 @@ public class RenderTest {
         assertEquals("আমি", Core.avro("ami"));
         assertEquals("কেমন", Core.avro("kemon"));
         assertTrue(KBoardService.EMOJIS.length >= 80);
+    }
+
+    static Switch findSwitch(View v, String text) {
+        if (v instanceof Switch && text.equals(((Switch) v).getText().toString()))
+            return (Switch) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                Switch r = findSwitch(g.getChildAt(i), text);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    static Bitmap drawKv(KeyboardView kv) {
+        int w = 412 * 3;
+        kv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        kv.layout(0, 0, w, kv.getMeasuredHeight());
+        Bitmap bmp = Bitmap.createBitmap(w, kv.getMeasuredHeight(),
+                Bitmap.Config.ARGB_8888);
+        kv.draw(new Canvas(bmp));
+        return bmp;
+    }
+
+    /** v2.0: Gboard-style Key borders toggle, default ON, persisted. */
+    @Test public void keyBordersToggleRendersAndPersists() throws Exception {
+        KeyboardView kv = new KeyboardView(RuntimeEnvironment.getApplication());
+        kv.setDark(true);
+        kv.setMode(KeyboardView.MODE_BN);
+        kv.debugShowToolbar();
+        assertTrue("default ON", kv.isKeyBorders());
+        renderView(kv, 412, "kboard-borders-on.png");
+        Bitmap on = drawKv(kv);
+        // Inside first key box, away from glyph: strip 44dp + 6dp, x 8dp.
+        int onPixel = on.getPixel(8 * 3, 50 * 3);
+        assertEquals(0xFF232323, onPixel);
+
+        kv.setKeyBorders(false);
+        assertFalse(kv.isKeyBorders());
+        renderView(kv, 412, "kboard-borders-off.png");
+        Bitmap off = drawKv(kv);
+        assertEquals("flat: background shows through", 0xFF0A0A0A,
+                off.getPixel(8 * 3, 50 * 3));
+
+        // Settings switch reflects + writes the persisted pref.
+        SharedPreferences prefs = RuntimeEnvironment.getApplication()
+                .getSharedPreferences(KBoardService.PREFS, 0);
+        prefs.edit().remove("key_borders").commit();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).create().get();
+        Switch sw = findSwitch(a.getWindow().getDecorView(), "কী বর্ডার");
+        assertNotNull(sw);
+        assertTrue("settings default ON", sw.isChecked());
+        sw.setChecked(false);
+        assertFalse(prefs.getBoolean("key_borders", true));
+        sw.setChecked(true);
+        assertTrue(prefs.getBoolean("key_borders", false));
+
+        // Service applies pref to the keyboard it creates.
+        prefs.edit().putBoolean("key_borders", false).commit();
+        KBoardService svc = Robolectric.buildService(KBoardService.class).create().get();
+        View input = svc.onCreateInputView();
+        KeyboardView svcKv = (KeyboardView) ((ViewGroup) input).getChildAt(1);
+        assertFalse(svcKv.isKeyBorders());
+        prefs.edit().putBoolean("key_borders", true).commit();
+        View input2 = svc.onCreateInputView();
+        KeyboardView svcKv2 = (KeyboardView) ((ViewGroup) input2).getChildAt(1);
+        assertTrue(svcKv2.isKeyBorders());
     }
 }

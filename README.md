@@ -31,6 +31,9 @@ phonetic, and English. Black-red theme, tiny (~56 KB), no ads, no trackers.
   cursor key to move the cursor.
 - **Gboard-like height (v1.7):** ~330dp total including the toolbar,
   letters still large (~25sp).
+- **Key borders (v2.0):** Gboard-style toggle in settings and the
+  menu. ON = rounded box per key with gaps (default), OFF = flat
+  letters on the background.
 - **Gboard-style top toolbar:** menu, emoji, GIF, clipboard, settings,
   voice typing in Bengali. The GIF panel keeps an English keyboard below
   the search box; type a word and tap search.
@@ -60,7 +63,7 @@ Later updates arrive in-app from the settings screen.
 ## Build
 
 - Package `com.krishna.kboard`, minSdk 24, targetSdk 34, pure Java, no AndroidX.
-- Build: `./build-manual.sh 1.8 9` → `~/workspace/your_files/KBoard-1.8.apk`
+- Build: `./build-manual.sh 2.0 11` → `~/workspace/your_files/KBoard-2.0.apk`
 - Tests: `./run-tests.sh` (JVM harness + Robolectric renders)
 - Signing keystore lives in `signing/` locally and is **never** published
   (see `.gitignore`).
