@@ -315,7 +315,7 @@ public class KeyboardView extends View {
         // page 1: digits / @ # $ _ & - + ( ) / / =\< * " ' : ; ! ? ⌫ /
         //         ABC , 12/34 space . ⏎
         // =\< or 12/34 opens page 2; ?123 or =\< there returns to
-        // page 1; ABC (অআ in Bengali) returns to the letters.
+        // page 1; ABC (কখগ in Bengali) returns to the letters.
         boolean bn = mode == MODE_BN;
         rows.add(rowOf(bn ? new String[]{"১","২","৩","৪","৫","৬","৭","৮","৯","০"}
                           : new String[]{"1","2","3","4","5","6","7","8","9","0"}));
@@ -335,12 +335,12 @@ public class KeyboardView extends View {
             rows.add(r3);
         }
         List<Key> bottom = new ArrayList<>();
-        bottom.add(new Key(bn ? "অআ" : "ABC", A_SYM, 1.4f));
+        bottom.add(new Key(bn ? "কখগ" : "ABC", A_SYM, 1.4f));
         bottom.add(ch(","));
         bottom.add(new Key(symPage == 1 ? "12/34" : "=\\<", A_SYM2, 1f));
         bottom.add(new Key(bn ? "বাংলা" : mode == MODE_AVRO ? "অভ্র" : "English",
                 A_SPACE, 3.6f));
-        bottom.add(ch(mode == MODE_EN ? "." : "।"));
+        bottom.add(ch(mode == MODE_AVRO ? "।" : "."));
         bottom.add(new Key("⏎", A_ENTER, 1.4f));
         rows.add(bottom);
         if (getWidth() > 0) layoutKeys(getWidth());

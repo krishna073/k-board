@@ -445,9 +445,9 @@ public class RenderTest {
                 "১ ২ ৩ ৪ ৫ ৬ ৭ ৮ ৯ ০",
                 "@ # ৳ _ & - + ( ) /",
                 "=\\< * \" ' : ; ! ? ⌫",
-                "অআ , 12/34 বাংলা । ⏎"), kv.debugRowLabels());
+                "কখগ , 12/34 বাংলা . ⏎"), kv.debugRowLabels());
         kv.debugShowSymbols(2);
-        assertEquals("অআ , =\\< বাংলা । ⏎", kv.debugRowLabels().get(3));
+        assertEquals("কখগ , =\\< বাংলা . ⏎", kv.debugRowLabels().get(3));
     }
 
     @Test public void avroThroughServiceBufferLogic() {
